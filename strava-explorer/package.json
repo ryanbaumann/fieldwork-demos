@@ -1,0 +1,35 @@
+{
+  "name": "strava-3d-explorer",
+  "private": true,
+  "type": "module",
+  "description": "Strava 3D Route Explorer using Google Maps Platform Photorealistic 3D maps.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist",
+    "test": "vitest run test/",
+    "e2e": "playwright test",
+    "lint": "eslint src/",
+    "deploy:static": "npm run build && printf \"Deploy the dist/ directory with your static hosting provider.\\n\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/google.maps": "^3.67.1",
+    "eslint": "^10.17.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
+  },
+  "dependencies": {
+    "@googlemaps/js-api-loader": "^2.1.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

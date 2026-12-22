@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Strava 3D Explorer</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="description" content="Relive your rides as cinematic 3D flythroughs. Powered by Strava and Google Maps Platform." />
+    <link rel="canonical" href="https://ryanbaumann.dev/strava-explorer/" />
+    <meta property="og:title" content="Strava 3D Explorer" />
+    <meta property="og:description" content="Relive your rides as cinematic 3D flythroughs. Powered by Strava and Google Maps Platform." />
+    <meta property="og:url" content="https://ryanbaumann.dev/strava-explorer/" />
+    <meta property="og:image" content="https://ryanbaumann.dev/social/strava-explorer.jpg" />
+    <meta property="og:image:alt" content="Strava 3D Explorer flying a route in Photorealistic 3D" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="627" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Strava 3D Explorer" />
+    <meta name="twitter:description" content="Relive your rides as cinematic 3D flythroughs." />
+    <meta name="twitter:image" content="https://ryanbaumann.dev/social/strava-explorer.jpg" />
+    <meta name="twitter:image:alt" content="Strava 3D Explorer flying a route in Photorealistic 3D" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b0f17'/><path d='M5 24L13 10l5 8 3-4 6 10H5z' fill='%232563eb'/></svg>">
+</head>
+
+<body>
+    <div class="relative h-screen w-screen overflow-hidden">
+        <!-- Primary 3D Map Viewport -->
+        <main class="absolute inset-0 z-0" aria-label="3D Route Map">
+            <div id="map3d-host" class="h-full w-full"></div>
+        </main>
+
+        <!-- Floating HUD Share Button Container (hidden until a route is loaded) -->
+        <div id="share-hud" class="absolute z-10 flex items-center space-x-2 hidden">
+            <button id="share-url-button" type="button" aria-label="Share Tour" class="panel-surface text-white text-xs font-semibold py-2 px-3 rounded-xl flex items-center justify-center space-x-1.5 hover:bg-slate-800/95 transition-colors min-h-[44px] min-w-[44px]">
+                <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6L15.368 6M15 12a3 3 0 100 6M15 12a3 3 0 000-6" />
+                </svg>
+                <span>Share</span>
+            </button>
+            <div id="share-tooltip" class="panel-surface absolute top-full mt-2 right-0 text-white text-xs px-2.5 py-1 rounded-md opacity-0 transition-opacity pointer-events-none whitespace-nowrap">Link copied</div>
+        </div>
+
+        <!-- Theater Mode Floating Mini-Pill -->
+        <div id="theater-pill" class="absolute top-4 left-4 z-20 flex items-center gap-2 p-1.5 px-2.5 rounded-full panel-surface text-white hidden">
+            <button id="theater-expand-btn" type="button" class="p-1.5 rounded-full hover:bg-white/10 text-slate-300 hover:text-white transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" title="Show panel" aria-label="Show panel">
+                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+            <div class="h-4 w-[1px] bg-white/15" aria-hidden="true"></div>
+            <button id="theater-play-btn" type="button" class="p-1.5 rounded-full text-white hover:bg-white/10 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" title="Play or pause tour" aria-label="Play tour">
+                <svg id="theater-play-icon" class="w-4 h-4" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg id="theater-pause-icon" class="w-4 h-4 hidden" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+            </button>
+            <button id="theater-stop-btn" type="button" class="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-white/10 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" title="Stop tour" aria-label="Stop tour">
+                <svg class="w-4 h-4" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></svg>
+            </button>
+            <div class="h-4 w-[1px] bg-white/15" aria-hidden="true"></div>
+            <span id="theater-readout" class="font-mono text-xs text-slate-200 tabular-nums min-w-[5.5rem] text-center">0.00 / 0.00 mi</span>
+        </div>
+
+        <!-- Sidebar / Mobile Bottom Sheet -->
+        <aside class="absolute top-3 left-3 z-10 w-[min(26rem,calc(100%-1.5rem))] flex flex-col panel-surface rounded-2xl text-white overflow-hidden md:bottom-auto md:max-h-[calc(100dvh-1.5rem)] max-md:fixed max-md:bottom-0 max-md:left-0 max-md:right-0 max-md:top-auto max-md:w-full max-md:max-w-full max-md:rounded-none max-md:rounded-t-2xl" aria-label="Strava activity controls">
+            <!-- Mobile Bottom Sheet Drag Handle -->
+            <button id="bottom-sheet-drag" type="button" aria-label="Resize activity panel" aria-expanded="false" class="md:hidden flex w-full items-center justify-center py-2.5 min-h-[44px] cursor-grab active:cursor-grabbing flex-shrink-0 select-none">
+                <span class="w-12 h-1 bg-white/25 rounded-full" aria-hidden="true"></span>
+            </button>
+
+            <!-- Compact Sidebar Header -->
+            <div class="px-3 pt-1.5 md:pt-2.5 pb-2 border-b border-white/12 flex-shrink-0">
+                <div class="flex items-center justify-between gap-2">
+                    <a href="/" class="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold uppercase tracking-[0.16em] text-blue-300 hover:text-blue-200 rounded-sm" aria-label="Back to Fieldwork">&larr; Fieldwork</a>
+                    <div class="flex items-center gap-1 bg-white/5 border border-white/12 rounded-full p-0.5" role="group" aria-label="Unit system selector">
+                        <button id="unit-toggle-metric" type="button" class="px-2.5 py-1 text-xs rounded-full text-slate-300 font-semibold transition-colors min-h-[44px] min-w-[44px]" aria-pressed="false">Metric</button>
+                        <button id="unit-toggle-imperial" type="button" class="px-2.5 py-1 text-xs rounded-full bg-blue-600 text-white font-semibold transition-colors min-h-[44px] min-w-[44px]" aria-pressed="true">Imperial</button>
+                    </div>
+                </div>
+                <h1 class="text-base font-bold text-white tracking-tight leading-snug">Strava 3D Explorer</h1>
+            </div>
+
+            <!-- Sidebar Scrollable Content -->
+            <div class="px-3 py-2.5 flex-grow overflow-y-auto sidebar-content space-y-3 flex flex-col">
+                <p id="camera-status" class="sr-only" aria-live="polite">Loading route...</p>
+
+                <!-- 1. Tour Player & Elevation Profile (Direct Top Child) -->
+                <section id="tour-player-section" class="space-y-3 flex-shrink-0" aria-label="Route tour controls">
+                    <!-- Route Title & 1-Row Summary Strip -->
+                    <div id="activity-stats" class="hidden">
+                        <h2 id="activity-name" class="text-sm font-semibold text-white truncate">Alpine Ride</h2>
+                        <p id="activity-summary" class="text-xs text-slate-300 font-mono tabular-nums mt-0.5">
+                            <span id="activity-distance">-- mi</span>
+                            <span aria-hidden="true"> · </span>
+                            <span id="activity-time">--:--:--</span>
+                            <span aria-hidden="true"> · </span>
+                            <span id="activity-elevation">-- ft</span> gain
+                        </p>
+                    </div>
+
+                    <!-- Transport Controls & Scrubber -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center gap-2">
+                            <button id="tour-play-btn" type="button" class="p-2.5 rounded-full btn-primary disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0" title="Play tour" aria-label="Play tour" disabled>
+                                <svg id="play-icon" class="w-4 h-4" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                <svg id="pause-icon" class="w-4 h-4 hidden" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                            </button>
+                            <button id="tour-stop-btn" type="button" class="p-2.5 rounded-full btn-secondary text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0" title="Stop and reset" aria-label="Stop and reset tour" disabled>
+                                <svg class="w-4 h-4" aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></svg>
+                            </button>
+                            <input type="range" id="tour-scrubber" min="0" max="1000" value="0" aria-label="Tour progress" class="custom-range flex-1 disabled:opacity-50" disabled>
+                            <button id="theater-toggle-btn" type="button" class="p-2.5 rounded-full btn-secondary text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed min-h-[44px] min-w-[44px] flex items-center justify-center flex-shrink-0" title="Hide panel" aria-label="Hide panel for map view" disabled>
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v16.5h16.5V3.75H3.75zm1.5 1.5h13.5v13.5H5.25V5.25z M9 9h6v6H9V9z"/></svg>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2">
+                            <span id="tour-distance-elapsed" class="text-xs text-slate-300 font-mono tabular-nums">0.00 / 0.00 mi</span>
+                            <span id="tour-distance-total" class="sr-only">route total</span>
+                            <div class="flex items-center gap-1" role="group" aria-label="Tour speed">
+                                <button type="button" data-speed="0.5" class="speed-pill seg-btn px-2.5 py-1 rounded-md text-xs font-semibold min-h-[44px] min-w-[44px]" aria-pressed="false">0.5x</button>
+                                <button type="button" data-speed="1" class="speed-pill seg-btn is-active px-2.5 py-1 rounded-md text-xs font-semibold min-h-[44px] min-w-[44px]" aria-pressed="true">1x</button>
+                                <button type="button" data-speed="2" class="speed-pill seg-btn px-2.5 py-1 rounded-md text-xs font-semibold min-h-[44px] min-w-[44px]" aria-pressed="false">2x</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Elevation Profile Widget (with inline live telemetry in header) -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-200">Elevation</span>
+                            <div id="live-telemetry" class="hidden flex items-center gap-2 text-xs font-mono tabular-nums text-slate-200">
+                                <span id="telemetry-distance">--</span>
+                                <span aria-hidden="true" class="text-slate-500">·</span>
+                                <span id="telemetry-elevation">--</span>
+                                <span aria-hidden="true" class="text-slate-500">·</span>
+                                <span id="telemetry-grade" class="font-semibold">--</span>
+                            </div>
+                        </div>
+                        <div id="elevation-profile-container" class="relative w-full h-24 bg-slate-950/60 rounded-lg border border-white/12 overflow-hidden select-none cursor-crosshair">
+                            <div id="elevation-placeholder" class="absolute inset-0 flex items-center justify-center text-xs text-slate-300 font-medium">
+                                Loading elevation...
+                            </div>
+                            <svg id="elevation-svg" class="w-full h-full hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
+                                <path id="elevation-area" fill="none" stroke="none" opacity="0.01"></path>
+                                <path id="elevation-line" fill="none" stroke="none" opacity="0.01"></path>
+                                <g id="elevation-segments"></g>
+                            </svg>
+                            <div id="elevation-hover-line" class="absolute top-0 bottom-0 w-[1px] bg-blue-300 opacity-0 pointer-events-none transition-opacity duration-150"></div>
+                            <div id="elevation-progress-line" class="absolute top-0 bottom-0 w-[1.5px] border-l border-dashed border-red-400 opacity-0 pointer-events-none"></div>
+                            <div id="elevation-hover-dot" class="absolute w-2 h-2 rounded-full bg-blue-300 border border-white opacity-0 -translate-x-1/2 -translate-y-1/2 pointer-events-none transition-opacity duration-150"></div>
+                            <div id="elevation-tooltip" class="absolute chart-tooltip text-xs text-white px-2 py-1 pointer-events-none opacity-0 z-20 whitespace-nowrap leading-snug font-mono"></div>
+                        </div>
+                    </div>
+
+                    <!-- 2 Essential Camera Shortcuts + 3 Camera Presets -->
+                    <div class="space-y-2">
+                        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Camera shortcuts">
+                            <button id="fit-route-button" type="button" class="btn-secondary rounded-lg px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 min-h-[44px]" disabled>Fit route</button>
+                            <button id="orbit-route-button" type="button" class="btn-secondary rounded-lg px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 min-h-[44px]" disabled>Orbit</button>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Camera preset">
+                            <button type="button" data-preset="close" class="camera-preset-btn seg-btn rounded-lg px-2.5 py-2 text-xs font-semibold min-h-[44px]" aria-pressed="false">Close</button>
+                            <button type="button" data-preset="scenic" class="camera-preset-btn seg-btn is-active rounded-lg px-2.5 py-2 text-xs font-semibold min-h-[44px]" aria-pressed="true">Scenic</button>
+                            <button type="button" data-preset="overhead" class="camera-preset-btn seg-btn rounded-lg px-2.5 py-2 text-xs font-semibold min-h-[44px]" aria-pressed="false">Overhead</button>
+                        </div>
+
+                        <details id="camera-settings-details" class="border border-white/12 rounded-lg bg-white/[0.03] overflow-hidden">
+                            <summary class="flex justify-between items-center px-3 py-2 text-xs font-medium text-slate-200 cursor-pointer hover:bg-white/5 select-none min-h-[44px]">
+                                <span>Camera settings</span>
+                                <svg class="w-4 h-4 text-slate-300" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </summary>
+                            <div class="p-3 space-y-2 border-t border-white/12 bg-slate-950/50 text-xs">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="follow-camera-speed-slider" class="font-medium text-slate-200 shrink-0">Speed</label>
+                                    <div class="flex items-center gap-2 flex-1 max-w-[11rem]">
+                                        <input type="range" id="follow-camera-speed-slider" min="0.25" max="2" step="0.05" value="1" class="custom-range flex-1">
+                                        <span id="follow-camera-speed-value" class="font-mono text-blue-300 w-12 text-right font-semibold tabular-nums">1.00x</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="tour-height-slider" class="font-medium text-slate-200 shrink-0">Clearance</label>
+                                    <div class="flex items-center gap-2 flex-1 max-w-[11rem]">
+                                        <input type="range" id="tour-height-slider" min="25" max="300" step="5" value="130" class="custom-range flex-1">
+                                        <span id="tour-height-value" class="font-mono text-blue-300 w-14 text-right font-semibold tabular-nums">427 ft</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="tour-range-slider" class="font-medium text-slate-200 shrink-0">Distance</label>
+                                    <div class="flex items-center gap-2 flex-1 max-w-[11rem]">
+                                        <input type="range" id="tour-range-slider" min="150" max="2200" step="50" value="780" class="custom-range flex-1">
+                                        <span id="tour-range-value" class="font-mono text-blue-300 w-14 text-right font-semibold tabular-nums">2559 ft</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="tour-tilt-slider" class="font-medium text-slate-200 shrink-0">Tilt</label>
+                                    <div class="flex items-center gap-2 flex-1 max-w-[11rem]">
+                                        <input type="range" id="tour-tilt-slider" min="40" max="82" step="1" value="58" class="custom-range flex-1">
+                                        <span id="tour-tilt-value" class="font-mono text-blue-300 w-14 text-right font-semibold tabular-nums">58°</span>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="tour-smoothness-slider" class="font-medium text-slate-200 shrink-0">Smoothing</label>
+                                    <div class="flex items-center gap-2 flex-1 max-w-[11rem]">
+                                        <input type="range" id="tour-smoothness-slider" min="0.01" max="0.45" step="0.01" value="0.18" class="custom-range flex-1">
+                                        <span id="tour-smoothness-value" class="font-mono text-blue-300 w-14 text-right font-semibold tabular-nums">0.18</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </section>
+
+                <!-- 2. Route Selection & Strava Connection -->
+                <section id="route-controls" class="border-t border-white/12 pt-3 space-y-2.5 flex-shrink-0" aria-label="Route selection">
+                    <!-- Demo Mode Bar (shown when unauthenticated) -->
+                    <div id="demo-route-bar" class="space-y-2">
+                        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Demo routes">
+                            <button type="button" data-demo-id="demo-alpine-ride" class="demo-route-pill seg-btn is-active rounded-lg px-3 py-2 text-xs font-semibold min-h-[44px]" aria-pressed="true">Alpine Ride</button>
+                            <button type="button" data-demo-id="demo-coastal-run" class="demo-route-pill seg-btn rounded-lg px-3 py-2 text-xs font-semibold min-h-[44px]" aria-pressed="false">Coastal Run</button>
+                        </div>
+                        <button id="strava-connect-button" type="button" class="w-full min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold bg-[#FC5200] hover:bg-[#e34a00] text-white transition-colors flex items-center justify-center">
+                            Connect Strava
+                        </button>
+                    </div>
+
+                    <!-- Connected Strava Mode Controls (hidden in demo mode) -->
+                    <div id="activity-filter" class="space-y-2.5 hidden">
+                        <div id="act_select" class="hidden">
+                            <label for="select_lst" class="block text-xs font-medium text-slate-300 mb-1">Route</label>
+                            <select id="select_lst" class="custom-select w-full text-xs min-h-[44px]">
+                                <!-- Options populated by JS -->
+                            </select>
+                        </div>
+
+                        <details id="strava-filter-details" class="border border-white/12 rounded-lg bg-white/[0.03] overflow-hidden">
+                            <summary class="flex justify-between items-center px-3 py-2 text-xs font-medium text-slate-200 cursor-pointer hover:bg-white/5 select-none min-h-[44px]">
+                                <span>Filter routes</span>
+                                <svg class="w-4 h-4 text-slate-300" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                            </summary>
+                            <div class="p-3 space-y-2.5 border-t border-white/12 bg-slate-950/50">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div>
+                                        <label for="start-date" class="block text-xs font-medium text-slate-300 mb-1">Start date</label>
+                                        <input type="date" id="start-date" class="w-full bg-white/5 text-white text-base md:text-xs px-2.5 py-2 border border-white/14 rounded-md min-h-[44px]">
+                                    </div>
+                                    <div>
+                                        <label for="end-date" class="block text-xs font-medium text-slate-300 mb-1">End date</label>
+                                        <input type="date" id="end-date" class="w-full bg-white/5 text-white text-base md:text-xs px-2.5 py-2 border border-white/14 rounded-md min-h-[44px]">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-[5.5rem_1fr] gap-2 items-end">
+                                    <div>
+                                        <label for="activity-count" class="block text-xs font-medium text-slate-300 mb-1">Load</label>
+                                        <input type="number" id="activity-count" value="30" min="1" max="100" class="w-full bg-white/5 text-white text-base md:text-xs px-2.5 py-2 border border-white/14 rounded-md min-h-[44px]">
+                                    </div>
+                                    <button id="fetch-filtered-activities" type="button" class="w-full btn-primary text-xs font-semibold py-2 px-4 rounded-md min-h-[44px]">
+                                        Refresh routes
+                                    </button>
+                                </div>
+
+                                <div>
+                                    <label for="activity-search" class="block text-xs font-medium text-slate-300 mb-1">Search</label>
+                                    <input type="text" id="activity-search" placeholder="Search by name..." class="w-full bg-white/5 text-white text-base md:text-xs px-2.5 py-2 border border-white/14 rounded-md min-h-[44px]">
+                                </div>
+
+                                <div>
+                                    <span class="block text-xs font-medium text-slate-300 mb-1">Sport</span>
+                                    <div id="sport-chips" class="grid grid-cols-4 gap-1.5" role="group" aria-label="Filter by sport">
+                                        <button type="button" data-sport="all" class="sport-chip seg-btn is-active px-2 py-1 text-xs rounded-lg font-semibold min-h-[44px]" aria-pressed="true">All</button>
+                                        <button type="button" data-sport="ride" class="sport-chip seg-btn px-2 py-1 text-xs rounded-lg font-semibold min-h-[44px]" aria-pressed="false">Ride</button>
+                                        <button type="button" data-sport="run" class="sport-chip seg-btn px-2 py-1 text-xs rounded-lg font-semibold min-h-[44px]" aria-pressed="false">Run</button>
+                                        <button type="button" data-sport="hike" class="sport-chip seg-btn px-2 py-1 text-xs rounded-lg font-semibold min-h-[44px]" aria-pressed="false">Hike</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </section>
+
+                <!-- 3. Loading & Error Indicators -->
+                <div id="loading-indicator" class="text-xs text-slate-200 hidden items-center gap-2 flex-shrink-0">
+                    <svg class="animate-spin h-4 w-4 text-blue-300" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span id="loading-text" class="font-medium">Loading...</span>
+                </div>
+                <div id="error-message" role="alert" class="text-xs text-red-200 font-medium bg-red-950/50 border border-red-500/40 p-2.5 rounded-lg hidden flex-shrink-0"></div>
+            </div>
+
+            <!-- Compact Sidebar Footer -->
+            <footer id="sidebar-footer" class="px-3 py-1.5 border-t border-white/12 bg-white/[0.03] flex-shrink-0 space-y-1">
+                <div id="athlete-bar" class="hidden flex items-center justify-between gap-2">
+                    <div id="footer-athlete-info" class="flex items-center hidden text-xs min-w-0">
+                        <img id="footer-strava_profile" alt="" class="w-6 h-6 rounded-full mr-2 border border-white/20 flex-shrink-0 hidden" width="24" height="24">
+                        <span id="footer-strava-username" class="text-slate-200 font-medium truncate"></span>
+                    </div>
+                    <button id="logout-button" type="button" class="hidden text-xs bg-red-600 hover:bg-red-500 text-white font-semibold py-1.5 px-3 rounded-md transition-colors min-h-[44px]">
+                        Disconnect
+                    </button>
+                </div>
+                <div id="footer-links-row" class="flex items-center justify-between gap-2">
+                    <nav class="flex items-center gap-2 text-xs font-medium" aria-label="Explore Ryan Baumann's portfolio">
+                        <a href="/work/" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-300 hover:text-white">Work</a>
+                        <a href="/contact/?intent=platform" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-300 hover:text-white">Contact</a>
+                        <a href="https://github.com/ryanbaumann/fieldwork-demos/tree/main/strava-explorer" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-slate-300 hover:text-white">Source</a>
+                    </nav>
+                    <button id="open-shortcuts-btn" type="button" class="btn-secondary rounded-lg min-h-[44px] min-w-[44px] px-2.5 text-xs font-semibold flex items-center justify-center" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+                </div>
+            </footer>
+        </aside>
+    </div>
+
+    <!-- Keyboard Shortcuts Modal Dialog -->
+    <div id="shortcuts-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="w-full max-w-md panel-surface rounded-2xl p-6 text-white relative">
+            <button id="close-shortcuts-btn" type="button" class="absolute top-3 right-3 p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center" aria-label="Close keyboard shortcuts dialog">
+                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+            <h2 id="modal-title" class="text-base font-bold mb-4 border-b border-white/15 pb-2.5 text-white">Keyboard Shortcuts</h2>
+            <div class="space-y-3 text-xs text-slate-200">
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-white">Play or pause tour</span>
+                    <kbd class="px-2.5 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">Space</kbd>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-white">Scrub backward / forward</span>
+                    <div class="flex items-center space-x-1">
+                        <kbd class="px-2 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">&larr;</kbd>
+                        <kbd class="px-2 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">&rarr;</kbd>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-white">Fit route to view</span>
+                    <kbd class="px-2.5 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">F</kbd>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-white">Orbit current view</span>
+                    <kbd class="px-2.5 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">O</kbd>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="font-medium text-white">Toggle shortcuts help</span>
+                    <kbd class="px-2.5 py-1 rounded bg-white/10 border border-white/15 font-mono text-xs text-blue-200 font-semibold">?</kbd>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" aria-live="polite" class="fixed bottom-4 right-4 z-50 flex flex-col space-y-2 max-w-sm pointer-events-none"></div>
+
+    <script type="module" src="src/index.js"></script>
+</body>
+
+</html>

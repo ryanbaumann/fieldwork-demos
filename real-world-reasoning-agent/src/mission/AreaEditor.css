@@ -1,0 +1,51 @@
+.area-editor {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 16;
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.area-editor::-webkit-scrollbar {
+  display: none;
+}
+
+.area-editor__btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  background: var(--glass-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.area-editor__btn:hover {
+  border-color: color-mix(in srgb, var(--good) 60%, var(--glass-line));
+}
+
+.area-editor__btn.is-active {
+  border-color: var(--good);
+  background: color-mix(in srgb, var(--good) 18%, var(--bg-2));
+  color: var(--text);
+}
+
+.area-editor__btn--ghost {
+  color: var(--text-dim);
+}
+
+.area-editor__btn:focus-visible {
+  outline: 2px solid var(--brand-b);
+  outline-offset: 2px;
+}

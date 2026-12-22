@@ -1,0 +1,11 @@
+title = "Fieldwork Demos Secret Scanning Rules"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore installed dependencies and npm lockfiles inside demo directories"
+paths = [
+    '''^(?:real-world-reasoning-agent|infographic-agent|hairstyle-ai-studio|strava-explorer|aqi-map|isochrones)/node_modules/.*''',
+    '''^(?:real-world-reasoning-agent|infographic-agent|hairstyle-ai-studio|strava-explorer|aqi-map|isochrones)/package-lock\.json$'''
+]

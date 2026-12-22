@@ -1,0 +1,215 @@
+import { ThinkingLevel } from '@google/genai';
+
+export const GMP_BROWSER_KEY = import.meta.env.VITE_GMP_API_KEY;
+export const DEFAULT_MAP_ID = import.meta.env.VITE_GMP_MAP_ID?.trim() || 'DEMO_MAP_ID';
+
+export function resolveMapId(value?: string): string {
+  return value?.trim() || DEFAULT_MAP_ID;
+}
+
+export const MAP_ID = resolveMapId(import.meta.env.VITE_GMP_MAP_ID);
+
+/** vis.gl API loader config. `weekly` channel carries maps3d +
+ *  gmp-place-contextual. Libraries preloaded so services can grab them fast. */
+export const MAPS_VERSION = 'weekly';
+export const MAPS_LIBRARIES = [
+  'maps',
+  'places',
+  'marker',
+  'routes',
+  'geometry',
+  'maps3d',
+] as const;
+
+/** Attribution id required by the agent-skills program (GMP compliance). */
+export const USAGE_ATTRIBUTION_ID = 'gmp_git_agentskills_v1';
+
+/**
+ * Gemini model ids per installed gemini skills (training data is stale).
+ * Every id is overridable at build time so a deployer can swap in a heavier
+ * model without code changes. NEVER invent model ids: any override MUST also be
+ * added to the server's allowedModels allowlist (server/index.mjs, via
+ * GENAI_EXTRA_MODELS) or the /ai proxy will reject it with 403.
+ *
+ * Default routing: the main copilot and bounded task agents use
+ * `gemini-helium` at LOW thinking by default for fast interactive tool loops,
+ * classification, formatting, suggestions, multimodal checks, and voice STT.
+ * Users can switch the copilot to `minimal`, `medium`, or `high` thinking in
+ * the Admin Panel or via `VITE_GEMINI_CHAT_THINKING` for faster or deeper reasoning.
+ * Where task agents emit JSON (e.g. follow-up suggestions), we constrain them with
+ * a Gemini structured-output `responseJsonSchema` so the model stays reliable.
+ *
+ * - `vision` grounds Scout's imagery reasoning (Street View + aerial). Defaults
+ *   to the worker model at LOW thinking; override with
+ *   VITE_GEMINI_VISION_MODEL.
+ * - `stt` transcribes microphone audio for the copilot's voice input. Defaults
+ *   to the low-latency worker tier (already allowlisted); override with
+ *   VITE_GEMINI_STT_MODEL. Runs with LOW thinking for the fastest turnaround.
+ * - `omni` targets the Gemini "omni" model (`gemini-omni-1.2-flash`), which is a
+ *   VIDEO generation model driven through the Interactions API (see src/ai/video.ts)
+ *   rather than a text chat model. It powers the Cinema tour-video and Scout
+ *   walkthrough-video surfaces, and is inert unless VITE_VIDEO_GEN_ENABLED is
+ *   set and the id is allowlisted.
+ */
+const DEFAULT_GEMINI_MODEL = import.meta.env.VITE_GEMINI_MODEL || 'gemini-helium';
+const ORCHESTRATOR_MODEL =
+  import.meta.env.VITE_GEMINI_ORCHESTRATOR_MODEL ||
+  import.meta.env.VITE_GEMINI_CHAT_MODEL ||
+  DEFAULT_GEMINI_MODEL;
+const WORKER_MODEL =
+  import.meta.env.VITE_GEMINI_WORKER_MODEL ||
+  import.meta.env.VITE_GEMINI_UTILITY_MODEL ||
+  DEFAULT_GEMINI_MODEL;
+const VISION_MODEL =
+  import.meta.env.VITE_GEMINI_VISION_MODEL ||
+  WORKER_MODEL;
+const STT_MODEL =
+  import.meta.env.VITE_GEMINI_STT_MODEL ||
+  WORKER_MODEL;
+
+export const MODELS = {
+  /** Main orchestrator (copilot chat in every journey). Defaults to gemini-helium. */
+  orchestrator: ORCHESTRATOR_MODEL,
+  /** Legacy alias for {@link MODELS.orchestrator}. */
+  chat: ORCHESTRATOR_MODEL,
+  /** Shared fast worker for bounded tasks (JSON formatting, chips, briefs). */
+  worker: WORKER_MODEL,
+  /** Legacy alias for {@link MODELS.worker}. */
+  utility: WORKER_MODEL,
+  /** Multimodal imagery reasoning (Street View + aerial). Defaults to WORKER_MODEL. */
+  vision: VISION_MODEL,
+  /** Speech-to-text for the copilot voice input. Defaults to WORKER_MODEL. */
+  stt: STT_MODEL,
+  /** TTS model used when browser speechSynthesis is unavailable or disabled. */
+  tts: import.meta.env.VITE_GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview',
+  /** Image generation model used for Ad Studio assets and visuals. */
+  image: import.meta.env.VITE_GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image',
+  /** Video generation model (Interactions API) powering Cinema and Scout video. */
+  omni: import.meta.env.VITE_GEMINI_OMNI_MODEL || 'gemini-omni-1.2-flash',
+} as const;
+
+/**
+ * Global killswitch for video generation (Cinema tour-video and Scout walkthrough).
+ * Defaults to true. If you don't have access to the omni video model, set
+ * VITE_VIDEO_GEN_ENABLED=false to hide the Cinema/Scout video CTAs. For the
+ * clip to actually render, MODELS.omni must be a real image→video model your
+ * project can call and must be on the server allowlist (the default omni id is
+ * in server/index.mjs's base set; any override needs GENAI_EXTRA_MODELS). If the
+ * model is unavailable the CTAs degrade to a friendly error, not a crash.
+ */
+export const VIDEO_GEN_ENABLED = import.meta.env.VITE_VIDEO_GEN_ENABLED !== 'false';
+
+/** Thinking level configurations based on the type of task:
+ *  - 'orchestration' for interactive Copilot multi-turn tool calling -> LOW (overridable to MEDIUM/HIGH)
+ *  - 'simpleUi' for immediate simple ui/ux (Grounding, Cinema Narration, Voice, Suggestions) -> LOW
+ *  - 'other' for primary text and vision checks -> LOW
+ */
+export const THINKING_CONFIGS = {
+  orchestration: {
+    thinkingLevel: ThinkingLevel.LOW,
+  },
+  simpleUi: {
+    thinkingLevel: ThinkingLevel.LOW,
+  },
+  other: {
+    thinkingLevel: ThinkingLevel.LOW,
+  },
+} as const;
+
+/** Public, inspectable routing contract used by the settings UI and tests. */
+export const AGENT_PROFILES = {
+  orchestrator: { model: MODELS.orchestrator, thinking: 'low' },
+  fastWorker: { model: MODELS.worker, thinking: 'low' },
+  analysisWorker: { model: MODELS.vision, thinking: 'low' },
+} as const;
+
+/**
+ * Fast reasoning tier for general-purpose utility calls (voice transcription,
+ * suggestions, grounded briefs).
+ */
+export const LOW_THINKING_CONFIG = THINKING_CONFIGS.simpleUi;
+export const MINIMAL_THINKING_CONFIG = LOW_THINKING_CONFIG;
+
+/** Default reasoning tier for general-purpose Gemini text and vision calls. */
+export const DEFAULT_THINKING_CONFIG = THINKING_CONFIGS.other;
+
+/**
+ * Safely resolves the thinkingConfig object based on model support.
+ * - Gemini Helium, 4.x, and 3.x models default to LOW thinking for responsive UI latency.
+ * - Gemini 2.5 models support thinkingBudget.
+ * - Image, TTS, and Omni models do not support thinking config and return undefined.
+ */
+export function getThinkingConfig(
+  model: string,
+  level: 'orchestration' | 'simpleUi' | 'other'
+): { thinkingLevel?: ThinkingLevel; thinkingBudget?: number } | undefined {
+  if (!model) return undefined;
+
+  // Image, audio/TTS, and Omni models do not support thinking config
+  if (/image|tts|omni/i.test(model)) {
+    return undefined;
+  }
+
+  // Gemini Helium, 4.x, and 3.x models (gemini-helium, gemini-4-hydrogen, gemini-3.8-flash, etc.)
+  if (/^gemini-(?:helium|4|3)/i.test(model)) {
+    return { thinkingLevel: ThinkingLevel.LOW };
+  }
+
+  // Gemini 2.5 supports thinkingBudget
+  if (/^gemini-2\.5/i.test(model)) {
+    if (level === 'orchestration') {
+      return { thinkingBudget: 2048 };
+    } else if (level === 'simpleUi') {
+      return { thinkingBudget: 1024 };
+    } else {
+      return { thinkingBudget: 1024 };
+    }
+  }
+
+  // Otherwise, do not include thinkingConfig to prevent errors
+  return undefined;
+}
+
+/**
+ * Optional global override for the COPILOT CHAT model's thinking level, so you can
+ * A/B the orchestrator thinking tier without code edits. Set
+ * `VITE_GEMINI_CHAT_THINKING` to `minimal | low | medium | high`.
+ */
+export const CHAT_THINKING_OVERRIDE = import.meta.env.VITE_GEMINI_CHAT_THINKING as
+  | 'minimal'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | undefined;
+
+const THINKING_LEVEL_BY_NAME: Record<string, ThinkingLevel> = {
+  minimal: ThinkingLevel.MINIMAL,
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+};
+
+/**
+ * Thinking config for the copilot chat model. Honors `CHAT_THINKING_OVERRIDE`
+ * when set (Gemini Helium, 4.x, and 3.x support `thinkingLevel`; `minimal` is
+ * honored on `gemini-helium` and coerced to `low` on models that reject it);
+ * otherwise falls back to the per-scenario default via {@link getThinkingConfig}.
+ */
+export function getChatThinkingConfig(
+  model: string,
+  level: 'orchestration' | 'other',
+  override?: string | null,
+): { thinkingLevel?: ThinkingLevel; thinkingBudget?: number } | undefined {
+  // Precedence: explicit runtime override (admin panel) -> env -> per-scenario default.
+  const name = (override ?? CHAT_THINKING_OVERRIDE)?.toLowerCase();
+  if (name && THINKING_LEVEL_BY_NAME[name] && /^gemini-(?:helium|4|3)/i.test(model)) {
+    const resolved =
+      name === 'minimal' && !/^gemini-helium/i.test(model)
+        ? ThinkingLevel.LOW
+        : THINKING_LEVEL_BY_NAME[name];
+    return { thinkingLevel: resolved };
+  }
+  return getThinkingConfig(model, level);
+}
+
+export const DEFAULT_ZOOM = 13.2;
