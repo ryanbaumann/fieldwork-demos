@@ -3,6 +3,7 @@ import {
   prepareInfographic,
   renderInfographic,
   refineInfographic,
+  reviewInfographic,
   validateApiKey,
   RateLimitError,
 } from './api.ts';
@@ -19,9 +20,9 @@ describe('Infographic Agent API Client', () => {
         subtitle: 'Visual Overview',
         dataPointsCount: 4,
         sectionsCount: 3,
-        brandColors: ['#000000', '#ffffff'],
+        brandColors: ['#0F172A', '#F8FAFC', '#0F766E'],
       },
-      prompt: 'INFOGRAPHIC POSTER: test visual instructions',
+      prompt: 'Generate a professional infographic image: test visual instructions',
     };
 
     globalThis.fetch = vi.fn().mockResolvedValue({
@@ -38,7 +39,7 @@ describe('Infographic Agent API Client', () => {
     });
 
     expect(result.analysis.title).toBe('Test Infographic');
-    expect(result.prompt).toContain('INFOGRAPHIC POSTER');
+    expect(result.prompt).toContain('Generate a professional infographic image');
     expect(globalThis.fetch).toHaveBeenCalledWith(
       '/api/infographic-agent/prepare',
       expect.objectContaining({
@@ -69,35 +70,45 @@ describe('Infographic Agent API Client', () => {
     ).rejects.toThrow(RateLimitError);
   });
 
-  it('renders infographic image with specified model', async () => {
+  it('renders fast 1K infographic image with gemini-nano-banana-3 by default', async () => {
     const mockResponse = {
       image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      model: 'gemini-3.1-flash-lite-image',
+      model: 'gemini-nano-banana-3',
+      quality: 'fast',
+      resolution: '1K',
       aspect: '16:9',
     };
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
+    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       headers: new Headers({ 'content-type': 'application/json' }),
       json: async () => mockResponse,
     } as unknown as Response);
+    globalThis.fetch = fetchMock;
 
     const result = await renderInfographic({
-      prompt: 'INFOGRAPHIC POSTER: clean layout',
+      prompt: 'Generate a professional infographic image: clean layout',
       mode: 'data-story',
       aspect: '16:9',
-      imageModel: 'gemini-3.1-flash-lite-image',
+      quality: 'fast',
     });
 
     expect(result.image).toContain('data:image/png;base64,');
-    expect(result.model).toBe('gemini-3.1-flash-lite-image');
+    expect(result.model).toBe('gemini-nano-banana-3');
+    expect(result.quality).toBe('fast');
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.quality).toBe('fast');
+    expect(body.model).toBe('gemini-nano-banana-3');
+    expect(body.imageModel).toBe('gemini-nano-banana-3');
   });
 
-  it('renders studio infographic image with gemini-nano-banana-2.1', async () => {
+  it('renders studio 2K infographic image with gemini-nano-banana-3', async () => {
     const mockResponse = {
       image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      model: 'gemini-nano-banana-2.1',
+      model: 'gemini-nano-banana-3',
+      quality: 'studio',
+      resolution: '2K',
       aspect: '16:9',
     };
 
@@ -113,13 +124,15 @@ describe('Infographic Agent API Client', () => {
       prompt: 'Generate a professional infographic image',
       mode: 'data-story',
       aspect: '16:9',
-      imageModel: 'gemini-nano-banana-2.1',
+      quality: 'studio',
     });
 
-    expect(result.model).toBe('gemini-nano-banana-2.1');
+    expect(result.model).toBe('gemini-nano-banana-3');
+    expect(result.quality).toBe('studio');
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.model).toBe('gemini-nano-banana-2.1');
-    expect(body.imageModel).toBe('gemini-nano-banana-2.1');
+    expect(body.quality).toBe('studio');
+    expect(body.model).toBe('gemini-nano-banana-3');
+    expect(body.imageModel).toBe('gemini-nano-banana-3');
   });
 
   it('validates api key correctly', async () => {
@@ -144,7 +157,9 @@ describe('Infographic Agent API Client', () => {
         analysis: { title: 'Test' },
         prompt: 'Prompt',
         image: 'data:image/png;base64,abc',
-        model: 'gemini-3.1-flash-lite-image',
+        model: 'gemini-nano-banana-3',
+        quality: 'fast',
+        resolution: '1K',
         aspect: '16:9',
         mode: 'data-story',
       }),
@@ -179,5 +194,25 @@ describe('Infographic Agent API Client', () => {
     const refineBody = JSON.parse(fetchMock.mock.calls[2][1].body);
     expect(refineBody.editInstruction).toBe('Bolder headlines');
     expect(refineBody.previousImageBase64).toBe('data:image/png;base64,abc');
+    expect('previousImage' in refineBody).toBe(false);
+
+    await reviewInfographic({
+      imageBase64: 'data:image/png;base64,abc',
+      prompt: 'Prompt',
+      analysis: { title: 'Test' },
+      allTextStrings: ['Test'],
+      mode: 'data-story',
+      aspect: '16:9',
+      iteration: 1,
+      apiKey: 'test-api-key-fixture',
+      signal: controller.signal,
+    });
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/infographic-agent/review');
+    expect(fetchMock.mock.calls[3][1].signal).toBe(controller.signal);
+    const reviewBody = JSON.parse(fetchMock.mock.calls[3][1].body);
+    expect(reviewBody.iteration).toBe(1);
+    expect(reviewBody.imageBase64).toBe('data:image/png;base64,abc');
+    expect('image' in reviewBody).toBe(false);
+    expect(reviewBody.allTextStrings).toEqual(['Test']);
   });
 });

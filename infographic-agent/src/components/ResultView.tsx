@@ -1,7 +1,7 @@
 import React from 'react';
 import { Download, ExternalLink } from 'lucide-react';
-import { AspectRatio, VisualMode } from '../types.ts';
-import { getModeLabel, getModelLabel } from '../utils/studio.ts';
+import { AspectRatio, ImageQualityOption, SelfReviewReport, VisualMode } from '../types.ts';
+import { formatSelfReviewMeta, getModeLabel, getModelLabel } from '../utils/studio.ts';
 
 interface ResultViewProps {
   imageUrl: string;
@@ -9,6 +9,8 @@ interface ResultViewProps {
   mode: VisualMode;
   aspect: AspectRatio;
   model: string;
+  quality?: ImageQualityOption;
+  selfReview?: SelfReviewReport | null;
 }
 
 const RASTER_IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpeg|webp|gif);base64,/i;
@@ -31,8 +33,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
   mode,
   aspect,
   model,
+  quality,
+  selfReview,
 }) => {
   const safeImage = isSafeImageUrl(imageUrl);
+  const reviewMeta = formatSelfReviewMeta(selfReview);
 
   const handleDownload = () => {
     if (!safeImage) {
@@ -90,7 +95,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
       <div className="image-actions-bar">
         <div className="result-meta">
-          {aspect} · {getModeLabel(mode)} · {getModelLabel(model)}
+          {aspect} · {getModeLabel(mode)} · {getModelLabel(model, quality)}
+          {reviewMeta ? ` · ${reviewMeta}` : ''}
         </div>
 
         <div className="result-action-buttons">

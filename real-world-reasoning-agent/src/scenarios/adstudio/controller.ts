@@ -210,7 +210,7 @@ export async function generateAdCreatives(
       startedAt: Date.now(),
     };
     adstudio().addCreative(placeholder);
-    return { id, prompt: adPrompt(business, s.facts, style, format, copy) };
+    return { id, format, prompt: adPrompt(business, s.facts, style, format, copy) };
   });
   const jobIds = jobs.map((j) => j.id);
 
@@ -224,7 +224,7 @@ export async function generateAdCreatives(
   const onError = (kind: AiFailureKind) => {
     if (kind === 'rate-limited') sawRateLimit = true;
   };
-  await Promise.all(jobs.map(({ id, prompt }) => runCreativeJob(id, prompt, conditioningImage, onError)));
+  await Promise.all(jobs.map(({ id, format: jobFormat, prompt }) => runCreativeJob(id, prompt, conditioningImage, onError, jobFormat)));
 
   const created = adstudio().creatives.filter((c) => jobIds.includes(c.id) && c.status === 'ready');
   if (!created.length) {
@@ -261,6 +261,7 @@ async function runCreativeJob(
   prompt: string,
   conditioningImage: InlineImageData | null,
   onError?: (kind: AiFailureKind) => void,
+  format: AdFormat = 'square',
 ): Promise<void> {
   try {
     adstudio().updateCreative(id, { stage: 'rendering' });
@@ -271,6 +272,7 @@ async function runCreativeJob(
         adstudio().updateCreative(id, { stage: 'fallback' });
       },
       onError,
+      format,
     );
     if (!raw) {
       adstudio().updateCreative(id, { status: 'error', stage: undefined });
@@ -328,7 +330,7 @@ export async function retryCreative(id: string): Promise<void> {
         'Ad image generation is rate-limited right now — wait a minute and retry (raise AI_RATE_LIMIT for heavier demos).',
       );
     }
-  });
+  }, creative.format);
 }
 
 export interface SetTargetingResult {

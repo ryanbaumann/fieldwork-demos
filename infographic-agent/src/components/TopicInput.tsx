@@ -1,7 +1,7 @@
 import React from 'react';
-import { VisualMode, AspectRatio, ImageModelOption } from '../types.ts';
-import { getModelLabel } from '../utils/studio.ts';
-import { Wand2, Layers, Sliders, Image as ImageIcon, ChevronDown } from 'lucide-react';
+import { VisualMode, AspectRatio, ImageQualityOption } from '../types.ts';
+import { getQualityLabel } from '../utils/studio.ts';
+import { Wand2, Layers, Sliders, Image as ImageIcon, ChevronDown, ShieldCheck } from 'lucide-react';
 
 interface TopicInputProps {
   topic: string;
@@ -10,8 +10,10 @@ interface TopicInputProps {
   setMode: (val: VisualMode) => void;
   aspect: AspectRatio;
   setAspect: (val: AspectRatio) => void;
-  imageModel: ImageModelOption;
-  setImageModel: (val: ImageModelOption) => void;
+  quality: ImageQualityOption;
+  setQuality: (val: ImageQualityOption) => void;
+  autoReview: boolean;
+  setAutoReview: (val: boolean) => void;
   instructions: string;
   setInstructions: (val: string) => void;
   onSubmit: () => void;
@@ -19,17 +21,26 @@ interface TopicInputProps {
 }
 
 const MODES_LIST: Array<{ id: VisualMode; label: string; desc: string }> = [
-  { id: 'data-story', label: 'Data story', desc: 'Stats, charts, and trends' },
-  { id: 'executive-summary', label: 'Executive', desc: 'Minimal strategic takeaways' },
-  { id: 'technical-deep-dive', label: 'Technical', desc: 'Architecture and system flow' },
-  { id: 'classroom', label: 'Classroom', desc: 'Step-by-step analogies' },
-  { id: 'quick-slide', label: 'Quick slide', desc: 'High-impact presentation' },
-  { id: 'brandkit', label: 'Brand kit', desc: 'Swatches and type board' },
-  { id: 'blog-post', label: 'Editorial hero', desc: 'Headline and focal visual' },
-  { id: 'portfolio-showcase', label: 'Case study', desc: 'Milestones and grid' },
+  { id: 'data-story', label: 'Data story', desc: 'Charts & hero stats' },
+  { id: 'executive-summary', label: 'Executive', desc: 'KPIs & matrix' },
+  { id: 'technical-deep-dive', label: 'Technical', desc: 'System flow' },
+  { id: 'classroom', label: 'Classroom', desc: 'Visual steps' },
+  { id: 'quick-slide', label: 'Quick slide', desc: 'Single hero slide' },
+  { id: 'brandkit', label: 'Brand kit', desc: 'Palette & type' },
+  { id: 'blog-post', label: 'Editorial hero', desc: 'Poster centerpiece' },
+  { id: 'portfolio-showcase', label: 'Case study', desc: 'Timeline & grid' },
 ];
 
-const ASPECT_LIST: AspectRatio[] = ['16:9', '1:1', '9:16', '3:4', '4:3', '1:4', '16:10', '21:9'];
+const ASPECT_LIST: Array<{ id: AspectRatio; w: number; h: number }> = [
+  { id: '16:9', w: 18, h: 10 },
+  { id: '1:1', w: 13, h: 13 },
+  { id: '9:16', w: 9, h: 16 },
+  { id: '3:4', w: 11, h: 14 },
+  { id: '4:3', w: 15, h: 11 },
+  { id: '1:4', w: 5, h: 16 },
+  { id: '3:2', w: 16, h: 11 },
+  { id: '21:9', w: 20, h: 9 },
+];
 
 const STARTERS: Array<{ label: string; prompt: string }> = [
   {
@@ -57,8 +68,10 @@ export const TopicInput: React.FC<TopicInputProps> = ({
   setMode,
   aspect,
   setAspect,
-  imageModel,
-  setImageModel,
+  quality,
+  setQuality,
+  autoReview,
+  setAutoReview,
   instructions,
   setInstructions,
   onSubmit,
@@ -127,7 +140,10 @@ export const TopicInput: React.FC<TopicInputProps> = ({
         <summary className="options-summary">
           <span>Options</span>
           <span className="options-summary-right">
-            <span>{aspect} · {getModelLabel(imageModel)}</span>
+            <span>
+              {aspect} · {getQualityLabel(quality)}
+              {autoReview ? ' · Auto review' : ''}
+            </span>
             <ChevronDown size={15} className="options-chevron" aria-hidden="true" />
           </span>
         </summary>
@@ -138,14 +154,19 @@ export const TopicInput: React.FC<TopicInputProps> = ({
             <div className="aspect-row" role="group" aria-labelledby="aspect-label">
               {ASPECT_LIST.map((ar) => (
                 <button
-                  key={ar}
+                  key={ar.id}
                   type="button"
-                  className={`aspect-btn ${aspect === ar ? 'active' : ''}`}
-                  aria-pressed={aspect === ar}
-                  onClick={() => setAspect(ar)}
+                  className={`aspect-btn ${aspect === ar.id ? 'active' : ''}`}
+                  aria-pressed={aspect === ar.id}
+                  onClick={() => setAspect(ar.id)}
                   disabled={isLoading}
                 >
-                  {ar}
+                  <span
+                    className="aspect-glyph"
+                    style={{ width: `${ar.w}px`, height: `${ar.h}px` }}
+                    aria-hidden="true"
+                  />
+                  <span>{ar.id}</span>
                 </button>
               ))}
             </div>
@@ -154,28 +175,57 @@ export const TopicInput: React.FC<TopicInputProps> = ({
           <div className="form-group">
             <span id="image-model-label" className="form-label">
               <ImageIcon size={14} aria-hidden="true" />
-              <span>Image model</span>
+              <span>Render quality</span>
             </span>
             <div className="model-grid" role="group" aria-labelledby="image-model-label">
               <button
                 type="button"
-                className={`mode-btn ${imageModel === 'gemini-3.1-flash-lite-image' ? 'active' : ''}`}
-                aria-pressed={imageModel === 'gemini-3.1-flash-lite-image'}
-                onClick={() => setImageModel('gemini-3.1-flash-lite-image')}
+                className={`mode-btn ${quality === 'fast' ? 'active' : ''}`}
+                aria-pressed={quality === 'fast'}
+                onClick={() => setQuality('fast')}
                 disabled={isLoading}
               >
-                <span className="mode-name">Fast</span>
+                <span className="mode-name">Fast (1K)</span>
                 <span className="mode-desc">Quick default</span>
               </button>
               <button
                 type="button"
-                className={`mode-btn ${imageModel === 'gemini-nano-banana-2.1' ? 'active' : ''}`}
-                aria-pressed={imageModel === 'gemini-nano-banana-2.1'}
-                onClick={() => setImageModel('gemini-nano-banana-2.1')}
+                className={`mode-btn ${quality === 'studio' ? 'active' : ''}`}
+                aria-pressed={quality === 'studio'}
+                onClick={() => setQuality('studio')}
                 disabled={isLoading}
               >
-                <span className="mode-name">Studio</span>
-                <span className="mode-desc">Higher detail</span>
+                <span className="mode-name">Studio (2K)</span>
+                <span className="mode-desc">Crisp detail · BYOK</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="form-group">
+            <span id="self-review-label" className="form-label">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>Self-review</span>
+            </span>
+            <div className="model-grid" role="group" aria-labelledby="self-review-label">
+              <button
+                type="button"
+                className={`mode-btn ${autoReview ? 'active' : ''}`}
+                aria-pressed={autoReview}
+                onClick={() => setAutoReview(true)}
+                disabled={isLoading}
+              >
+                <span className="mode-name">Auto (≤2 fixes)</span>
+                <span className="mode-desc">Checks before showing</span>
+              </button>
+              <button
+                type="button"
+                className={`mode-btn ${!autoReview ? 'active' : ''}`}
+                aria-pressed={!autoReview}
+                onClick={() => setAutoReview(false)}
+                disabled={isLoading}
+              >
+                <span className="mode-name">Off</span>
+                <span className="mode-desc">First render</span>
               </button>
             </div>
           </div>

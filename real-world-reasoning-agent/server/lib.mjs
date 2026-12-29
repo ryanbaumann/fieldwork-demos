@@ -28,6 +28,7 @@ export const BASE_GEMINI_MODELS = Object.freeze([
   'gemini-4-hydrogen',
   'gemini-4-argon',
   'gemini-4-carbon',
+  'gemini-nano-banana-3',
   'gemini-nano-banana-2.1',
   'gemini-omni-1.2-flash',
   'gemini-3.8-flash',
@@ -436,23 +437,89 @@ export function selectGeminiCredential(headers, hostedKey = '') {
     : { source: 'none', key: '' };
 }
 
+export function isImageModel(model) {
+  return /(?:image|nano-banana)/i.test(String(model || ''));
+}
+
+export function capInteractionsRequest(raw, model = '') {
+  const parsed = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8'));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('invalid_interactions_body');
+  }
+  const resolvedModel = model || (typeof parsed.model === 'string' ? parsed.model : '');
+  delete parsed.generationConfig;
+  delete parsed.responseFormat;
+  if (isImageModel(resolvedModel)) {
+    if (Array.isArray(parsed.response_format)) {
+      parsed.response_format = parsed.response_format.map((fmt) => {
+        if (!fmt || typeof fmt !== 'object' || String(fmt.type || '').toLowerCase() !== 'image') return fmt;
+        const nextFmt = { ...fmt, image_size: '1K' };
+        delete nextFmt.imageSize;
+        return nextFmt;
+      });
+    } else if (parsed.response_format && typeof parsed.response_format === 'object') {
+      const nextFmt = { ...parsed.response_format, image_size: '1K' };
+      delete nextFmt.imageSize;
+      parsed.response_format = nextFmt;
+    }
+    const nextGenConfig = parsed.generation_config && typeof parsed.generation_config === 'object'
+      ? { ...parsed.generation_config }
+      : {};
+    delete nextGenConfig.image_config;
+    delete nextGenConfig.imageConfig;
+    delete nextGenConfig.thinking_config;
+    delete nextGenConfig.thinkingConfig;
+    delete nextGenConfig.image_size;
+    delete nextGenConfig.imageSize;
+    delete nextGenConfig.thinkingLevel;
+    delete nextGenConfig.include_thoughts;
+    delete nextGenConfig.includeThoughts;
+    delete nextGenConfig.thinking_summaries;
+    delete nextGenConfig.thinkingSummaries;
+    nextGenConfig.thinking_level = 'minimal';
+    parsed.generation_config = nextGenConfig;
+  } else if (parsed.generation_config && typeof parsed.generation_config === 'object' && parsed.generation_config.thinking_level !== undefined) {
+    const lvl = String(parsed.generation_config.thinking_level).toLowerCase();
+    parsed.generation_config = {
+      ...parsed.generation_config,
+      thinking_level: lvl === 'minimal' ? 'minimal' : 'low',
+    };
+  }
+  return Buffer.from(JSON.stringify(parsed));
+}
+
 /**
- * Parse a generateContent request and clamp its output budget for hosted-key
- * traffic. Personal-key traffic bypasses this helper and keeps the caller's
- * requested budget. Throws on malformed/non-object JSON so the proxy fails
- * closed before contacting Gemini.
+ * Parse a generateContent request and clamp its output budget (and hosted image
+ * resolution/thinking) for hosted-key traffic. Personal-key traffic bypasses
+ * this helper and keeps the caller's requested budget. Throws on malformed/non-object
+ * JSON so the proxy fails closed before contacting Gemini.
  */
-export function capGenerateContentRequest(raw, maxOutputTokens) {
+export function capGenerateContentRequest(raw, maxOutputTokens, { model = '' } = {}) {
   const request = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8'));
   if (!request || typeof request !== 'object' || Array.isArray(request)) {
     throw new Error('invalid_generate_content_body');
   }
+  delete request.generation_config;
   const configured = Number(request.generationConfig?.maxOutputTokens);
   const safeMax = Math.max(1, Math.floor(Number(maxOutputTokens)));
+  const existingConfig = request.generationConfig && typeof request.generationConfig === 'object' && !Array.isArray(request.generationConfig)
+    ? { ...request.generationConfig }
+    : {};
+  delete existingConfig.image_config;
+  delete existingConfig.thinking_config;
+  if (isImageModel(model)) {
+    const existingImageConfig = existingConfig.imageConfig && typeof existingConfig.imageConfig === 'object' && !Array.isArray(existingConfig.imageConfig)
+      ? { ...existingConfig.imageConfig }
+      : {};
+    delete existingImageConfig.image_size;
+    existingConfig.imageConfig = { ...existingImageConfig, imageSize: '1K' };
+    existingConfig.thinkingConfig = {
+      thinkingLevel: 'MINIMAL',
+      includeThoughts: false,
+    };
+  }
   request.generationConfig = {
-    ...(request.generationConfig && typeof request.generationConfig === 'object'
-      ? request.generationConfig
-      : {}),
+    ...existingConfig,
     maxOutputTokens: Number.isFinite(configured) && configured > 0
       ? Math.min(Math.floor(configured), safeMax)
       : safeMax,

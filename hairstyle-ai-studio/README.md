@@ -15,9 +15,9 @@ The public source lives in [ryanbaumann/fieldwork-demos](https://github.com/ryan
 
 | Task | Model |
 | :--- | :--- |
-| Opt-in style recommendation (`/analyze`) | `gemini-helium` (`LOW` thinking, zero `temperature`) |
-| Fast image generation and refinement (`generationMode: 'fast'`) | `gemini-3.1-flash-lite-image` |
-| Studio image generation and refinement (`generationMode: 'studio'`) | `gemini-nano-banana-2.1` |
+| Opt-in style recommendation (`/analyze`) | `gemini-helium` (`LOW` thinking, structured JSON, zero `temperature`) |
+| Fast image generation and refinement (`generationMode: 'fast'`) | `gemini-nano-banana-3` (`1K`, `minimal` thinking) |
+| Studio image generation and refinement (`generationMode: 'studio'`, BYOK) | `gemini-nano-banana-3` (`2K`, `medium` thinking) |
 
 The client derives look titles locally so each makeover uses one image model call.
 

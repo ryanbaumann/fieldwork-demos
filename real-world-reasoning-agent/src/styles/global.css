@@ -2490,13 +2490,23 @@ gmp-place-contextual {
   }
 }
 
+@media (max-width: 520px) {
+  .atlas-statusbar__left {
+    overflow: hidden;
+  }
+
+  .atlas-statusbar__brand {
+    display: none;
+  }
+}
+
 @media (max-width: 480px) {
   .atlas-statusbar__hide-xs {
     display: none !important;
   }
 
   .atlas-statusbar__city {
-    max-width: 134px;
+    max-width: 132px;
   }
 }
 

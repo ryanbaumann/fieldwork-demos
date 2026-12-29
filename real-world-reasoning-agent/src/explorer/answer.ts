@@ -65,11 +65,16 @@ export async function generateExplorerAnswer(view: ExplorerView, signal?: AbortS
     const response = await genai().models.generateContent({
       model: MODELS.worker,
       contents: [
-        'Write the final Atlas answer from the verified facts below.',
-        'Use at most 55 words and two sentences. Lead with the recommendation and travel time.',
-        'Do not add facts, place names, links, citations, source names, headings, or a list.',
-        'If mode is sample, begin "Sample preview:" and clearly say the data is fictional.',
+        '<verified_facts>',
         JSON.stringify(facts),
+        '</verified_facts>',
+        '',
+        '<task>',
+        'Based strictly on the verified facts above, write the final Atlas answer.',
+        'Use at most 55 words and two direct, causal sentences. Lead with the recommendation and travel time.',
+        'Output plain prose only with zero unverified facts, extra place names, URLs, headings, or bullet lists.',
+        'If mode is sample, begin with "Sample preview:" and clearly state that the data is fictional.',
+        '</task>',
       ].join('\n'),
       config: {
         ...(thinkingConfig ? { thinkingConfig } : {}),

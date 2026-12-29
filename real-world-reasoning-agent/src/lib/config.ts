@@ -82,8 +82,8 @@ export const MODELS = {
   stt: STT_MODEL,
   /** TTS model used when browser speechSynthesis is unavailable or disabled. */
   tts: import.meta.env.VITE_GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview',
-  /** Image generation model used for Ad Studio assets and visuals. */
-  image: import.meta.env.VITE_GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image',
+  /** Image generation model used for Ad Studio assets and Concierge postcards. */
+  image: import.meta.env.VITE_GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3',
   /** Video generation model (Interactions API) powering Cinema and Scout video. */
   omni: import.meta.env.VITE_GEMINI_OMNI_MODEL || 'gemini-omni-1.2-flash',
 } as const;
@@ -145,8 +145,8 @@ export function getThinkingConfig(
 ): { thinkingLevel?: ThinkingLevel; thinkingBudget?: number } | undefined {
   if (!model) return undefined;
 
-  // Image, audio/TTS, and Omni models do not support thinking config
-  if (/image|tts|omni/i.test(model)) {
+  // Image, Nano Banana, audio/TTS, and Omni models do not use chat thinking defaults.
+  if (/image|nano-banana|tts|omni/i.test(model)) {
     return undefined;
   }
 

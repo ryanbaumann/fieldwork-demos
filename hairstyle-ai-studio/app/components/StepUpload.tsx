@@ -162,9 +162,9 @@ export const StepUpload: React.FC<StepUploadProps> = ({
 
         {/* Desktop action footer */}
         <div className="hidden sm:flex items-center justify-between gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
-          <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm leading-snug flex items-start gap-2">
-            <ShieldCheck size={15} className="shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-            <span>Sent to Google Gemini to generate looks and never stored on our servers. History stays in this browser.</span>
+          <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug flex items-center gap-1.5">
+            <ShieldCheck size={14} className="shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+            <span>Processed by Gemini · never stored on our servers</span>
           </p>
           <button
             type="button"

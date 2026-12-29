@@ -60,4 +60,10 @@ describe('adPrompt', () => {
     const prompt = adPrompt(BUSINESS, {}, 'style', 'square', { headline: 'Fresh Roast Daily' });
     expect(prompt).toContain('Fresh Roast Daily');
   });
+
+  it('omits the Image 1 attachment reference when hasReferenceImage is false', () => {
+    const prompt = adPrompt(BUSINESS, {}, 'style', 'square', undefined, false);
+    expect(prompt).not.toMatch(/Image 1/i);
+    expect(prompt).not.toContain('—');
+  });
 });

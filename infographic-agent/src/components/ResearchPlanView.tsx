@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { InfographicAnalysis } from '../types.ts';
-import { Copy, Check, Palette } from 'lucide-react';
+import { InfographicAnalysis, SelfReviewReport } from '../types.ts';
+import { Copy, Check, Palette, ShieldCheck } from 'lucide-react';
 
 interface PaletteSwatchesProps {
   colors: string[];
@@ -34,9 +34,10 @@ export const PaletteSwatches: React.FC<PaletteSwatchesProps> = ({ colors }) => {
 interface ResearchPlanViewProps {
   analysis: InfographicAnalysis;
   prompt: string;
+  selfReview?: SelfReviewReport | null;
 }
 
-export const ResearchPlanView: React.FC<ResearchPlanViewProps> = ({ analysis, prompt }) => {
+export const ResearchPlanView: React.FC<ResearchPlanViewProps> = ({ analysis, prompt, selfReview }) => {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const timeoutRef = useRef<number | null>(null);
 
@@ -97,6 +98,43 @@ export const ResearchPlanView: React.FC<ResearchPlanViewProps> = ({ analysis, pr
 
       {analysis.sourceAttribution && (
         <p className="analysis-source">Source: {analysis.sourceAttribution}</p>
+      )}
+
+      {selfReview && selfReview.enabled && (selfReview.rounds.length > 0 || selfReview.note) && (
+        <div className="self-review-section">
+          <div className="palette-heading">
+            <ShieldCheck size={13} aria-hidden="true" />
+            <span>
+              Self-review ({selfReview.revisionsApplied} of {selfReview.maxIterations} auto-revisions used)
+            </span>
+          </div>
+          {selfReview.rounds.map((round) => (
+            <div key={round.iteration} className="self-review-round">
+              <div className="self-review-round-header">
+                <span className="self-review-pass">Pass {round.iteration}</span>
+                <span className={`self-review-badge ${round.approved ? 'approved' : 'revised'}`}>
+                  {round.approved
+                    ? `Approved · ${round.score}/10`
+                    : round.appliedRevision
+                      ? `Revised · ${round.score}/10`
+                      : `Not revised · ${round.score}/10`}
+                </span>
+              </div>
+              <p className="self-review-summary">{round.summary}</p>
+              {round.issues.length > 0 && (
+                <ul className="self-review-issues">
+                  {round.issues.map((issue, idx) => (
+                    <li key={`${round.iteration}-${idx}`}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+              {round.revisionInstruction && (
+                <p className="self-review-fix">Fix sent to Nano Banana 3: {round.revisionInstruction}</p>
+              )}
+            </div>
+          ))}
+          {selfReview.note && <p className="self-review-note">{selfReview.note}</p>}
+        </div>
       )}
 
       <div className="prompt-section">

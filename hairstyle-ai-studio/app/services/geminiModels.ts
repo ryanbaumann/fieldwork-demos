@@ -7,6 +7,6 @@ export const OUTPUT_LAYOUT_LABELS: Record<OutputLayout, string> = {
 };
 
 export const GENERATION_MODE_LABELS: Record<GenerationMode, { label: string; desc: string }> = {
-  fast: { label: 'Fast', desc: 'Quick preview' },
-  studio: { label: 'Studio', desc: 'Crisp salon detail' },
+  fast: { label: 'Fast (1K)', desc: 'Quick default' },
+  studio: { label: 'Studio (2K)', desc: 'Crisp salon detail · BYOK' },
 };

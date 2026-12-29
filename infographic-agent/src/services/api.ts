@@ -2,8 +2,11 @@ import {
   VisualMode,
   AspectRatio,
   ImageModelOption,
+  ImageQualityOption,
+  InfographicAnalysis,
   PrepareResponse,
   RenderResponse,
+  ReviewResponse,
 } from '../types.ts';
 
 export class GeminiApiError extends Error {
@@ -101,6 +104,7 @@ export async function renderInfographic(params: {
   prompt: string;
   mode: VisualMode;
   aspect: AspectRatio;
+  quality?: ImageQualityOption;
   imageModel?: ImageModelOption;
   previousImageBase64?: string;
   editInstruction?: string;
@@ -114,6 +118,9 @@ export async function renderInfographic(params: {
     headers['x-gemini-api-key'] = params.apiKey;
   }
 
+  const quality = params.quality || 'fast';
+  const model = params.imageModel || 'gemini-nano-banana-3';
+
   const res = await fetch('/api/infographic-agent/render', {
     method: 'POST',
     headers,
@@ -121,11 +128,11 @@ export async function renderInfographic(params: {
       prompt: params.prompt,
       mode: params.mode,
       aspect: params.aspect,
-      model: params.imageModel || 'gemini-3.1-flash-lite-image',
-      imageModel: params.imageModel || 'gemini-3.1-flash-lite-image',
-      previousImage: params.previousImageBase64,
-      previousImageBase64: params.previousImageBase64,
-      editInstruction: params.editInstruction,
+      quality,
+      model,
+      imageModel: model,
+      ...(params.previousImageBase64 ? { previousImageBase64: params.previousImageBase64 } : {}),
+      ...(params.editInstruction ? { editInstruction: params.editInstruction } : {}),
     }),
     ...(params.signal ? { signal: params.signal } : {}),
   });
@@ -137,6 +144,7 @@ export async function refineInfographic(params: {
   prompt: string;
   mode: VisualMode;
   aspect: AspectRatio;
+  quality?: ImageQualityOption;
   imageModel?: ImageModelOption;
   previousImageBase64: string;
   editInstruction: string;
@@ -144,4 +152,40 @@ export async function refineInfographic(params: {
   signal?: AbortSignal;
 }): Promise<RenderResponse> {
   return renderInfographic(params);
+}
+
+export async function reviewInfographic(params: {
+  imageBase64: string;
+  prompt: string;
+  analysis?: InfographicAnalysis;
+  allTextStrings?: string[];
+  mode: VisualMode;
+  aspect: AspectRatio;
+  iteration: number;
+  apiKey?: string | null;
+  signal?: AbortSignal;
+}): Promise<ReviewResponse> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.apiKey) {
+    headers['x-gemini-api-key'] = params.apiKey;
+  }
+
+  const res = await fetch('/api/infographic-agent/review', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      imageBase64: params.imageBase64,
+      prompt: params.prompt,
+      analysis: params.analysis,
+      allTextStrings: params.allTextStrings,
+      mode: params.mode,
+      aspect: params.aspect,
+      iteration: params.iteration,
+    }),
+    ...(params.signal ? { signal: params.signal } : {}),
+  });
+
+  return handleResponse<ReviewResponse>(res);
 }

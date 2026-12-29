@@ -1,6 +1,6 @@
 # Infographic Agent
 
-Two-stage Gemini infographic studio that plans a structured layout and renders iterative visual infographics from a topic or pasted notes.
+Three-stage Gemini infographic studio that plans a visual-first layout, renders with Nano Banana 3, and self-reviews before showing the final infographic (requesting up to 2 targeted fixes when needed).
 
 The public source lives in [ryanbaumann/fieldwork-demos](https://github.com/ryanbaumann/fieldwork-demos/tree/main/infographic-agent).
 
@@ -34,12 +34,14 @@ Send `Content-Type: application/json` on all requests. Include `x-gemini-api-key
 | :--- | :--- | :--- |
 | `POST /api/infographic-agent/validate-key` | `{}` (requires `x-gemini-api-key` header) | `{ "valid": true }` |
 | `POST /api/infographic-agent/prepare` | `{ "topic": string, "mode": VisualMode, "aspect": AspectRatio, "instructions"?: string }` | `{ "analysis": { "title"?: string, "subtitle"?: string, "sectionsCount"?: number, "dataPointsCount"?: number, "brandColors"?: string[], "sourceAttribution"?: string }, "prompt": string, "mode": VisualMode, "aspect": AspectRatio }` |
-| `POST /api/infographic-agent/render` | `{ "prompt": string, "mode": VisualMode, "aspect": AspectRatio, "model": ImageModelOption, "imageModel": ImageModelOption, "previousImage"?: string, "previousImageBase64"?: string, "editInstruction"?: string }` | `{ "image": "data:image/(png\|jpeg\|webp\|gif);base64,...", "mimeType": string, "model": string, "aspect": AspectRatio, "mode": VisualMode }` |
+| `POST /api/infographic-agent/render` | `{ "prompt": string, "mode": VisualMode, "aspect": AspectRatio, "quality": "fast" \| "studio", "model": ImageModelOption, "imageModel": ImageModelOption, "previousImageBase64"?: string, "editInstruction"?: string }` | `{ "image": "data:image/(png\|jpeg\|webp\|gif);base64,...", "mimeType": string, "model": string, "quality": "fast" \| "studio", "resolution": "1K" \| "2K", "aspect": AspectRatio, "mode": VisualMode }` |
+| `POST /api/infographic-agent/review` | `{ "imageBase64": string, "prompt": string, "analysis"?: InfographicAnalysis, "allTextStrings"?: string[], "mode": VisualMode, "aspect": AspectRatio, "iteration": 1 \| 2 }` | `{ "approved": boolean, "score": number, "summary": string, "issues": string[], "revisionInstruction": string, "iteration": number, "model": string }` |
 
 Supported values:
 - **`VisualMode`**: `'data-story' | 'executive-summary' | 'technical-deep-dive' | 'classroom' | 'quick-slide' | 'brandkit' | 'blog-post' | 'portfolio-showcase' | 'custom'`
-- **`AspectRatio`**: `'1:1' | '9:16' | '16:9' | '3:4' | '4:3' | '1:4' | '16:10' | '21:9'`
-- **`ImageModelOption`**: `'gemini-3.1-flash-lite-image' | 'gemini-nano-banana-2.1'`
+- **`AspectRatio`**: `'1:1' | '9:16' | '16:9' | '3:4' | '4:3' | '1:4' | '3:2' | '21:9'`
+- **`ImageQualityOption`**: `'fast'` (`gemini-nano-banana-3` at `1K` + `minimal` thinking) | `'studio'` (`gemini-nano-banana-3` at `2K` + `medium` thinking, BYOK)
+- **`ImageModelOption`**: `'gemini-nano-banana-3'`
 
 Error responses return JSON `{ "error": string, "code"?: string, "details"?: string }` with HTTP status codes (`400`, `401`, `429`, `502`, `503`, `504`).
 

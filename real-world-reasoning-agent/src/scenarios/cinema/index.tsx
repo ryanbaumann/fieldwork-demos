@@ -27,7 +27,7 @@ Two modes:
   for deeper questions and the grounded Google Maps widget.
 
 Use tour_control to play/pause/next/prev/exit, and orbit to circle the current view. Keep spoken
-lines short, direct, and factual. Avoid flowery or wordy narration. Only state facts your tools returned.
+lines short, causal, and grounded in what the 3D camera shows and what your tools returned.
 Whatever you recommend or highlight, give the one-line reason for it, grounded in a specific tool result.`,
   suggestions: [], // Handled dynamically in CopilotDock now
   Panel: CinemaPanel,

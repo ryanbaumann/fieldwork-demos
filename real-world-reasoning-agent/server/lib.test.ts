@@ -18,6 +18,7 @@ import {
   selectGeminiCredential,
   validateGeminiCredential,
   capGenerateContentRequest,
+  capInteractionsRequest,
 } from './lib.mjs';
 
 describe('Gemini credential routing', () => {
@@ -27,6 +28,7 @@ describe('Gemini credential routing', () => {
     expect(models.has('gemini-4-hydrogen')).toBe(true);
     expect(models.has('gemini-4-argon')).toBe(true);
     expect(models.has('gemini-4-carbon')).toBe(true);
+    expect(models.has('gemini-nano-banana-3')).toBe(true);
     expect(models.has('gemini-nano-banana-2.1')).toBe(true);
     expect(models.has('gemini-omni-1.2-flash')).toBe(true);
     expect(models.has('gemini-3.8-flash')).toBe(true);
@@ -140,6 +142,40 @@ describe('hosted Gemini output budget', () => {
     expect(request.generationConfig.maxOutputTokens).toBe(512);
     expect(() => capGenerateContentRequest('[]', 2048)).toThrow();
     expect(() => capGenerateContentRequest('{', 2048)).toThrow();
+  });
+
+  it('clamps hosted image models to 1K and MINIMAL thinking and strips snake_case overrides', () => {
+    const clamped = JSON.parse(capGenerateContentRequest(JSON.stringify({
+      generation_config: { image_config: { image_size: '4K' } },
+      generationConfig: {
+        image_config: { image_size: '4K' },
+        thinking_config: { thinking_level: 'HIGH' },
+        imageConfig: { aspectRatio: '3:2', imageSize: '8K', image_size: '8K' },
+        thinkingConfig: { thinkingLevel: 'HIGH', thinkingBudget: 4096, includeThoughts: true },
+      },
+    }), 2048, { model: 'gemini-nano-banana-3' }).toString());
+    expect('generation_config' in clamped).toBe(false);
+    expect('image_config' in clamped.generationConfig).toBe(false);
+    expect('thinking_config' in clamped.generationConfig).toBe(false);
+    expect(clamped.generationConfig.imageConfig).toEqual({ aspectRatio: '3:2', imageSize: '1K' });
+    expect(clamped.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'MINIMAL', includeThoughts: false });
+
+    const interClamped = JSON.parse(capInteractionsRequest(JSON.stringify({
+      model: 'gemini-nano-banana-3',
+      generationConfig: { thinkingLevel: 'HIGH' },
+      responseFormat: { type: 'image', imageSize: '4K' },
+      response_format: [{ type: 'IMAGE', image_size: '4K', imageSize: '4K', aspect_ratio: '3:2' }],
+      generation_config: {
+        thinking_level: 'high',
+        image_config: { image_size: '2048x2048' },
+        thinking_config: { thinking_level: 'high' },
+        include_thoughts: true,
+      },
+    }), 'gemini-nano-banana-3').toString());
+    expect('generationConfig' in interClamped).toBe(false);
+    expect('responseFormat' in interClamped).toBe(false);
+    expect(interClamped.response_format).toEqual([{ type: 'IMAGE', image_size: '1K', aspect_ratio: '3:2' }]);
+    expect(interClamped.generation_config).toEqual({ thinking_level: 'minimal' });
   });
 });
 

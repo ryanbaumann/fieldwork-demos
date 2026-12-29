@@ -55,6 +55,7 @@ Only the restricted browser Maps key ships in the client bundle. In production, 
 Atlas uses `gemini-helium` with low-latency defaults and on-demand deeper reasoning:
 - **Orchestrator (`LOW` thinking default):** Runs fast multi-step spatial tool loops; switch to `MINIMAL` for lowest latency or `MEDIUM` / `HIGH` in the Admin Panel or `VITE_GEMINI_CHAT_THINKING` for deeper planning.
 - **Analysis and fast workers (`LOW` thinking):** Evaluate Street View and aerial imagery, generate follow-up chips, format answers, and transcribe voice input.
+- **Generative imagery (`gemini-nano-banana-3` at `1K`, `MINIMAL` thinking):** Renders Ad Studio campaign creatives and Concierge postcards at the lowest resolution tier (`1K`, ~$0.034/image).
 - **Generative video (`gemini-omni-1.2-flash`):** Renders optional tour and walkthrough clips.
 
 Hosted requests default `HOSTED_AI_MAX_OUTPUT_TOKENS` to `32768` so reasoning tokens never starve tool or A2UI output.

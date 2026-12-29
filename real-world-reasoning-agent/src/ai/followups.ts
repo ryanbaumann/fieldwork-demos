@@ -1,9 +1,9 @@
 /**
- * Follow-up suggestions: after every copilot turn, propose 2–3 short next actions
- * the user can click to keep the conversation moving. Runs as a SEPARATE, cheap
- * task-agent call (gemini-3.8-flash at LOW thinking) off the main
- * function-calling chat, so it never blocks or slows the streamed answer. Best
- * effort — any failure returns an empty list and the chips simply don't show.
+ * Follow-up suggestions: after every copilot turn, propose 2-3 short next actions
+ * the user can click to keep the conversation moving. Runs as a separate, fast
+ * task-agent call (gemini-helium at LOW thinking with structured JSON schema)
+ * off the main function-calling chat, so it never blocks or slows the streamed
+ * answer. Best effort: any failure returns an empty list and hides the chips.
  */
 import { genai } from './client';
 import { MODELS, getThinkingConfig } from '@/lib/config';
@@ -113,31 +113,40 @@ export function describeCapabilities(scenario: ScenarioId): string {
     .join('\n');
 }
 
-/** Build the utility-model prompt. Exported for unit testing the nudge rules. */
+/** Build a context-first, task-last utility prompt for Gemini Helium. Exported for unit testing. */
 export function buildPrompt(title: string, tagline: string, history: string, capabilities?: string): string {
   return [
-    `You are Atlas, a Google Maps + Gemini copilot. The user is in the "${title}" journey (${tagline}).`,
-    'Based on the conversation so far, propose the 2-3 most useful next actions the user might want to take.',
-    'Rules:',
-    '- Write each as a short first-person request the user could click to send (e.g. "Show me the fastest route", "Compare this with a quieter neighborhood").',
-    `- Keep each under ${MAX_CHARS} characters, specific to the context, and distinct from each other.`,
-    '- Do not repeat something the user already asked. Prefer concrete, forward-moving steps.',
-    "- If a result was just produced, make ONE suggestion a step that deepens understanding of it — the WHY behind the outcome (e.g. \"Why is #1 the winner?\", \"Explain the tradeoffs\") — not only forward \"do\" actions.",
-    '- Favor steps with a visible payoff: a route drawn, a 3D flyover, a scorecard, a postcard, an exported campaign.',
-    '- When it fits, suggest a cross-journey hop (e.g. after an ad campaign, "Now scout a site for it").',
-    '- If the run produced something shareable, offer a finishing move like "Make the postcard" or "Export the campaign".',
+    `<context>`,
+    `Journey: "${title}" (${tagline})`,
+    '',
+    'Conversation:',
+    history,
     ...(capabilities
       ? [
-          '- CRITICAL: only suggest actions Atlas can actually perform with the capabilities listed below (or a hop to another journey). Never invent features it lacks — no heatmaps, dashboards, alerts, notifications, exports, or bulk edits unless a capability explicitly supports it. If you are unsure an action is supported, do not suggest it.',
           '',
           "Atlas's capabilities in this journey:",
           capabilities,
         ]
       : []),
-    'Respond with ONLY a JSON array of 2-3 strings, nothing else.',
+    `</context>`,
     '',
-    'Conversation:',
-    history,
+    '<task>',
+    'Based on the conversation above, propose the 2-3 most useful next actions the user might click next.',
+    'Rules:',
+    '- Write each as a short first-person request the user could click to send (e.g. "Show me the fastest route", "Compare this with a quieter neighborhood").',
+    `- Keep each under ${MAX_CHARS} characters, specific to the context, and distinct from each other.`,
+    '- Offer fresh, forward-moving steps that do not repeat earlier asks.',
+    '- If a result was just produced, make ONE suggestion a step that deepens understanding of it (the WHY behind the outcome, e.g. "Why is #1 the winner?", "Explain the tradeoffs") alongside forward actions.',
+    '- Favor steps with a visible payoff: a route drawn, a 3D flyover, a scorecard, a postcard, or an exported campaign.',
+    '- When it fits, suggest a cross-journey hop (e.g. after an ad campaign, "Now scout a site for it").',
+    '- If the run produced something shareable, offer a finishing move like "Make the postcard" or "Export the campaign".',
+    ...(capabilities
+      ? [
+          '- CRITICAL: only suggest actions Atlas can actually perform with the capabilities listed above (or a hop to another journey). Never invent features it lacks: omit heatmaps, dashboards, alerts, notifications, exports, or bulk edits unless a capability explicitly supports it.',
+        ]
+      : []),
+    'Respond with ONLY a JSON array of 2-3 strings.',
+    '</task>',
   ].join('\n');
 }
 

@@ -1,3 +1,4 @@
+import { ThinkingLevel } from '@google/genai';
 import { genai } from './client';
 import { MODELS } from '@/lib/config';
 import type { EnvironmentSnapshot, PlaceLite } from '@/lib/types';
@@ -36,20 +37,65 @@ export function classifyAiFailure(err: unknown): AiFailureKind {
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const isNanoBanana3 = (model: string): boolean => /^gemini-nano-banana-3/i.test(model);
+
+const AD_FORMAT_ASPECT: Record<AdFormat, string> = {
+  square: '1:1',
+  story: '9:16',
+  banner: '16:9',
+};
+
+function buildImageGenConfig(aspectRatio: string) {
+  return {
+    responseModalities: ['IMAGE', 'TEXT'] as string[],
+    imageConfig: {
+      aspectRatio,
+      imageSize: '1K',
+    },
+    ...(isNanoBanana3(MODELS.image)
+      ? {
+          thinkingConfig: {
+            thinkingLevel: ThinkingLevel.MINIMAL,
+            includeThoughts: false,
+          },
+        }
+      : {}),
+  };
+}
+
+function extractFinalImageDataUrl(resp: {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        thought?: boolean;
+        inlineData?: { data?: string; mimeType?: string };
+      }>;
+    };
+  }>;
+}): string | null {
+  const parts = resp.candidates?.[0]?.content?.parts ?? [];
+  const part = [...parts].reverse().find((p) => !p.thought && p.inlineData?.data);
+  const data = part?.inlineData?.data;
+  if (!data) return null;
+  const mime = part?.inlineData?.mimeType ?? 'image/png';
+  return `data:${mime};base64,${data}`;
+}
+
 /**
- * Image generation via Nano Banana 2 Lite (gemini-3.1-flash-lite-image). Returns a
- * ready-to-use data URL. Real place names are passed as text so the postcard is
- * grounded in the user's actual itinerary. Labeled "AI-generated image" in UI.
+ * Image generation via Nano Banana 3 (gemini-nano-banana-3) at 1K resolution
+ * and minimal thinking for low latency and predictable cost. Returns a
+ * ready-to-use data URL grounded in the user's actual itinerary.
  */
 export async function generateImage(
   prompt: string,
   onError?: (kind: AiFailureKind) => void,
+  aspectRatio = '3:2',
 ): Promise<string | null> {
   const call = () =>
     genai().models.generateContent({
       model: MODELS.image,
       contents: prompt,
-      config: { responseModalities: ['IMAGE', 'TEXT'] },
+      config: buildImageGenConfig(aspectRatio),
     });
   try {
     let resp;
@@ -61,11 +107,7 @@ export async function generateImage(
       await delay(UNAVAILABLE_RETRY_DELAY_MS);
       resp = await call();
     }
-    const part = resp.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-    const data = part?.inlineData?.data;
-    if (!data) return null;
-    const mime = part?.inlineData?.mimeType ?? 'image/png';
-    return `data:${mime};base64,${data}`;
+    return extractFinalImageDataUrl(resp);
   } catch (err) {
     // Surface WHY image generation failed (rate limit, model unavailable, quota,
     // key/region) instead of swallowing it — otherwise a run just shows blank/
@@ -86,12 +128,13 @@ export function postcardPrompt(cityLabel: string, stopNames: string[], styleHint
   const stops = stopNames.slice(0, 6).join(', ');
   const style =
     styleHint?.trim() ||
-    'vintage travel poster, warm golden-hour palette, bold clean typography, subtle grain';
+    'mid-century vintage travel poster illustration, warm golden-hour palette, crisp screenprint grain, bold geometric display lettering';
   return (
-    `Design a single stylized travel postcard for a day in ${cityLabel}. ` +
-    `Style: ${style}. ` +
-    `Feature these real stops as small illustrated vignettes with tasteful hand-lettered labels: ${stops}. ` +
-    `Include a "Greetings from ${cityLabel}" banner. Cohesive, print-ready, no photorealism, no map UI.`
+    `Generate a stylized editorial travel postcard illustration for a day in ${cityLabel}. ` +
+    `Art direction: ${style}. ` +
+    `Back to front: warm cream textured poster paper background, a cohesive grid of illustrated vignettes depicting ${stops} with tasteful hand-lettered labels, ` +
+    `and a bold foreground banner reading "Greetings from ${cityLabel}". ` +
+    `Print-ready graphic illustration with balanced margins, strong visual hierarchy, and crisp typography.`
   );
 }
 
@@ -202,27 +245,42 @@ export function prepareAdConditioningImage(url: string): Promise<InlineImageData
  * once text-only so a campaign never dead-ends on a flaky image fetch/model call.
  * `onFallback` fires when the conditioned attempt fails and the text-only retry begins.
  */
+const IMAGE_1_REFERENCE_SENTENCE =
+  'Image 1 is the attached photo of the actual storefront/location as visual reference for the architecture, ' +
+  'signage, and setting; preserve it recognizably as the same real place.';
+
+function stripImageReferenceForTextOnly(prompt: string): string {
+  return prompt
+    .replace(IMAGE_1_REFERENCE_SENTENCE, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export async function generateAdImage(
   prompt: string,
   conditioningImage?: string | InlineImageData | null,
   onFallback?: () => void,
   onError?: (kind: AiFailureKind) => void,
+  format: AdFormat = 'square',
 ): Promise<AdImageResult | null> {
   const inline =
     typeof conditioningImage === 'string'
       ? await fetchAsInlineData(conditioningImage)
       : conditioningImage ?? null;
 
+  const aspectRatio = AD_FORMAT_ASPECT[format] ?? '1:1';
   const attempt = async (withImage: boolean): Promise<AdImageResult | null> => {
     const contents =
-      withImage && inline ? [{ inlineData: inline }, { text: prompt }] : prompt;
+      withImage && inline
+        ? [{ inlineData: inline }, { text: prompt }]
+        : stripImageReferenceForTextOnly(prompt);
     const timeoutMs = withImage ? CONDITIONED_IMAGE_TIMEOUT_MS : TEXT_ONLY_IMAGE_TIMEOUT_MS;
     const call = () =>
       withTimeout(
         genai().models.generateContent({
           model: MODELS.image,
           contents,
-          config: { responseModalities: ['IMAGE', 'TEXT'] },
+          config: buildImageGenConfig(aspectRatio),
         }),
         timeoutMs,
       );
@@ -237,11 +295,9 @@ export async function generateAdImage(
         resp = await call();
       }
       if (!resp) return null;
-      const part = resp.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-      const data = part?.inlineData?.data;
-      if (!data) return null;
-      const mime = part?.inlineData?.mimeType ?? 'image/png';
-      return { dataUrl: `data:${mime};base64,${data}`, usedConditioning: withImage && !!inline };
+      const dataUrl = extractFinalImageDataUrl(resp);
+      if (!dataUrl) return null;
+      return { dataUrl, usedConditioning: withImage && !!inline };
     } catch (err) {
       // Surface the real reason (rate limit, model unavailable, quota, key/region)
       // so a wall of failed ad creatives is diagnosable instead of opaque, and
@@ -329,34 +385,33 @@ export function adPrompt(
   style: string,
   format: AdFormat,
   copy?: AdCopyHints,
+  hasReferenceImage = true,
 ): string {
   const lines: string[] = [];
-  lines.push(`Create a single advertising creative image for "${business.name}".`);
-  lines.push(
-    'Use the attached photo of the actual storefront/location as visual reference for the building, ' +
-      'signage and setting — keep it recognizably the same real place.',
-  );
+  lines.push(`Generate a standout single advertising creative image for "${business.name}".`);
+  lines.push(`Art direction and lighting: ${style}. Format: ${AD_FORMAT_HINTS[format]}.`);
+  if (hasReferenceImage) {
+    lines.push(IMAGE_1_REFERENCE_SENTENCE);
+  }
 
   const neighborhood = business.formattedAddress?.split(',')[1]?.trim() || business.formattedAddress;
-  if (neighborhood) lines.push(`It is located in ${neighborhood}.`);
+  if (neighborhood) lines.push(`Neighborhood setting: ${neighborhood}.`);
 
   if (business.rating != null && business.rating >= 4.2) {
-    lines.push(`It is a well-loved, highly rated spot (${business.rating.toFixed(1)} stars).`);
+    lines.push(`Grounded reputation cue: highly rated local spot (${business.rating.toFixed(1)} stars).`);
   }
 
   if (facts.env?.weather?.tempC != null) {
     const cond = facts.env.weather.condition ? ` ${facts.env.weather.condition.toLowerCase()}` : '';
-    lines.push(`Set the mood for a${cond} ${Math.round(facts.env.weather.tempC)}°C day.`);
+    lines.push(`Atmospheric lighting matched to a${cond} ${Math.round(facts.env.weather.tempC)}°C day.`);
   }
 
-  if (facts.vibe) lines.push(`Vibe notes grounded in real local context: ${facts.vibe}`);
+  if (facts.vibe) lines.push(`Real local atmosphere: ${facts.vibe}`);
 
-  lines.push(`Art direction / style: ${style}.`);
-  lines.push(`Format: ${AD_FORMAT_HINTS[format]}.`);
   lines.push(
-    'Clean advertising layout with clear negative space reserved for a headline and call-to-action overlay.',
+    'Composition: show the real storefront and local atmosphere with editorial depth and deliberate negative space reserved for a headline and CTA overlay.',
   );
-  if (copy?.headline) lines.push(`Leave room to overlay this headline text: "${copy.headline}".`);
+  if (copy?.headline) lines.push(`Reserve clean high-contrast space to overlay the headline: "${copy.headline}".`);
 
   lines.push("No fake awards, no invented claims or statistics, no other brands' logos or trademarks.");
   return lines.join(' ');

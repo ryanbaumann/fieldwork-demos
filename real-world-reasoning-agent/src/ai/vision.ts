@@ -171,7 +171,9 @@ export async function analyzeImagesJson(
     imageParts.push(part);
   }
 
-  const textPart = { text: `${instructions}\n\n${schemaHint}` };
+  const textPart = {
+    text: `<schema>\n${schemaHint}\n</schema>\n\n<task>\nInspect the attached real-world imagery above and return valid JSON matching the schema.\n${instructions}\n</task>`,
+  };
   const parts = [...imageParts, textPart];
 
   let raw = '';

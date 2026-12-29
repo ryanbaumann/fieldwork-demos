@@ -2,17 +2,26 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   VisualMode,
   AspectRatio,
-  ImageModelOption,
+  ImageQualityOption,
   InfographicAnalysis,
   HistoryItem,
+  SelfReviewReport,
 } from './types.ts';
-import { prepareInfographic, renderInfographic, refineInfographic } from './services/api.ts';
 import {
+  prepareInfographic,
+  renderInfographic,
+  refineInfographic,
+  reviewInfographic,
+} from './services/api.ts';
+import {
+  MAX_SELF_REVIEW_ITERATIONS,
+  SelfReviewProgress,
   createHistoryItem,
   formatTruncatedText,
   getModeLabel,
   isAbortError,
   isRateLimitOrQuotaError,
+  runSelfReviewLoop,
 } from './utils/studio.ts';
 import { Header } from './components/Header.tsx';
 import { GeminiKeyDialog } from './components/GeminiKeyDialog.tsx';
@@ -20,6 +29,7 @@ import { TopicInput } from './components/TopicInput.tsx';
 import { ResearchPlanView, PaletteSwatches } from './components/ResearchPlanView.tsx';
 import { ResultView } from './components/ResultView.tsx';
 import { RefineSection } from './components/RefineSection.tsx';
+import { CanvasBlueprint } from './components/CanvasBlueprint.tsx';
 import { AlertCircle, Check, ChevronDown, History, Loader2, Wand2 } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -29,12 +39,14 @@ export const App: React.FC = () => {
   const [topic, setTopic] = useState('');
   const [mode, setMode] = useState<VisualMode>('data-story');
   const [aspect, setAspect] = useState<AspectRatio>('16:9');
-  const [imageModel, setImageModel] = useState<ImageModelOption>('gemini-3.1-flash-lite-image');
+  const [quality, setQuality] = useState<ImageQualityOption>('fast');
+  const [autoReview, setAutoReview] = useState(true);
   const [instructions, setInstructions] = useState('');
 
   // Workflow states
   const [isPlanning, setIsPlanning] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState<SelfReviewProgress | null>(null);
   const [isRefining, setIsRefining] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -42,7 +54,9 @@ export const App: React.FC = () => {
   const [currentAnalysis, setCurrentAnalysis] = useState<InfographicAnalysis | null>(null);
   const [currentPrompt, setCurrentPrompt] = useState<string | null>(null);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
-  const [currentRenderModel, setCurrentRenderModel] = useState<string>('gemini-3.1-flash-lite-image');
+  const [currentSelfReview, setCurrentSelfReview] = useState<SelfReviewReport | null>(null);
+  const [currentRenderModel, setCurrentRenderModel] = useState<string>('gemini-nano-banana-3');
+  const [currentRenderQuality, setCurrentRenderQuality] = useState<ImageQualityOption>('fast');
 
   // Session history
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -50,7 +64,8 @@ export const App: React.FC = () => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const outputColRef = useRef<HTMLDivElement>(null);
 
-  const isBusy = isPlanning || isRendering || isRefining;
+  const isReviewing = reviewStatus !== null;
+  const isBusy = isPlanning || isRendering || isReviewing || isRefining;
 
   useEffect(() => {
     if (!isBusy) return;
@@ -113,6 +128,8 @@ export const App: React.FC = () => {
     setCurrentAnalysis(null);
     setCurrentPrompt(null);
     setCurrentImage(null);
+    setCurrentSelfReview(null);
+    setReviewStatus(null);
     setIsPlanning(true);
     scrollOutputIntoViewOnMobile();
 
@@ -131,19 +148,60 @@ export const App: React.FC = () => {
       setCurrentPrompt(planRes.prompt);
       setIsPlanning(false);
 
-      // Stage 2: Render image while showing live Stage 1 plan preview
+      // Stage 2: Render draft while showing live Stage 1 plan preview
       setIsRendering(true);
-      const renderRes = await renderInfographic({
+      const initialRender = await renderInfographic({
         prompt: planRes.prompt,
         mode,
         aspect,
-        imageModel,
+        quality,
         apiKey,
         signal: controller.signal,
       });
+      setIsRendering(false);
 
-      setCurrentImage(renderRes.image);
-      setCurrentRenderModel(renderRes.model);
+      // Stage 3: Self-review and request up to 2 Nano Banana 3 fixes before displaying
+      let finalRender = initialRender;
+      let selfReviewReport: SelfReviewReport | undefined;
+
+      if (autoReview) {
+        const reviewed = await runSelfReviewLoop({
+          initialRender,
+          maxIterations: MAX_SELF_REVIEW_ITERATIONS,
+          review: (imageBase64, iteration) =>
+            reviewInfographic({
+              imageBase64,
+              prompt: planRes.prompt,
+              analysis: planRes.analysis,
+              allTextStrings: planRes.allTextStrings,
+              mode,
+              aspect,
+              iteration,
+              apiKey,
+              signal: controller.signal,
+            }),
+          revise: (imageBase64, editInstruction) =>
+            refineInfographic({
+              prompt: planRes.prompt,
+              mode,
+              aspect,
+              quality,
+              previousImageBase64: imageBase64,
+              editInstruction,
+              apiKey,
+              signal: controller.signal,
+            }),
+          onProgress: (status) => setReviewStatus(status),
+        });
+        finalRender = reviewed.finalRender;
+        selfReviewReport = reviewed.report;
+        setReviewStatus(null);
+      }
+
+      setCurrentImage(finalRender.image);
+      setCurrentSelfReview(selfReviewReport ?? null);
+      setCurrentRenderModel(finalRender.model);
+      setCurrentRenderQuality(finalRender.quality ?? quality);
 
       const newItem = createHistoryItem({
         topic: trimmedTopic,
@@ -151,8 +209,11 @@ export const App: React.FC = () => {
         aspect,
         prompt: planRes.prompt,
         analysis: planRes.analysis,
-        imageUrl: renderRes.image,
-        model: renderRes.model,
+        imageUrl: finalRender.image,
+        model: finalRender.model,
+        quality: finalRender.quality ?? quality,
+        resolution: finalRender.resolution,
+        selfReview: selfReviewReport,
       });
       setHistory((prev) => [newItem, ...prev]);
     } catch (err) {
@@ -163,6 +224,7 @@ export const App: React.FC = () => {
       }
       setIsPlanning(false);
       setIsRendering(false);
+      setReviewStatus(null);
     }
   };
 
@@ -181,7 +243,7 @@ export const App: React.FC = () => {
         prompt: currentPrompt,
         mode,
         aspect,
-        imageModel,
+        quality,
         previousImageBase64: currentImage,
         editInstruction: instruction,
         apiKey,
@@ -189,7 +251,9 @@ export const App: React.FC = () => {
       });
 
       setCurrentImage(renderRes.image);
+      setCurrentSelfReview(null);
       setCurrentRenderModel(renderRes.model);
+      setCurrentRenderQuality(renderRes.quality ?? quality);
 
       const refinedItem = createHistoryItem({
         topic: topic.trim() || currentAnalysis?.title || 'Infographic',
@@ -200,6 +264,8 @@ export const App: React.FC = () => {
         analysis: currentAnalysis || {},
         imageUrl: renderRes.image,
         model: renderRes.model,
+        quality: renderRes.quality ?? quality,
+        resolution: renderRes.resolution,
       });
       setHistory((prev) => [refinedItem, ...prev]);
     } catch (err) {
@@ -221,11 +287,31 @@ export const App: React.FC = () => {
     setCurrentPrompt(item.prompt);
     setCurrentAnalysis(item.analysis);
     setCurrentImage(item.imageUrl);
+    setCurrentSelfReview(item.selfReview ?? null);
     setCurrentRenderModel(item.model);
+    setCurrentRenderQuality(item.quality ?? 'fast');
     scrollOutputIntoViewOnMobile();
   };
 
-  const isGenerating = isPlanning || isRendering;
+  const isGenerating = isPlanning || isRendering || isReviewing;
+
+  const progressTitle = isPlanning
+    ? 'Planning layout…'
+    : isRendering
+      ? 'Rendering draft…'
+      : reviewStatus?.phase === 'revising'
+        ? `Refining infographic (${reviewStatus.iteration}/${reviewStatus.maxIterations})…`
+        : reviewStatus
+          ? `Self-reviewing draft (${reviewStatus.iteration}/${reviewStatus.maxIterations})…`
+          : 'Generating…';
+
+  const progressSubtitle = isPlanning
+    ? 'Structuring sections, takeaways, and color palette.'
+    : isRendering
+      ? 'Drawing typography, charts, and visual hierarchy with Nano Banana 3.'
+      : reviewStatus?.phase === 'revising'
+        ? (reviewStatus.summary || 'Applying targeted visual fixes with Nano Banana 3 before showing.')
+        : 'Checking spelling, legibility, contrast, and visual hierarchy before showing.';
 
   return (
     <div className="app-container">
@@ -266,8 +352,10 @@ export const App: React.FC = () => {
               setMode={setMode}
               aspect={aspect}
               setAspect={setAspect}
-              imageModel={imageModel}
-              setImageModel={setImageModel}
+              quality={quality}
+              setQuality={setQuality}
+              autoReview={autoReview}
+              setAutoReview={setAutoReview}
               instructions={instructions}
               setInstructions={setInstructions}
               onSubmit={handleGenerate}
@@ -282,14 +370,8 @@ export const App: React.FC = () => {
                   <div className="progress-heading-group">
                     <Loader2 size={18} className="icon-spin accent-icon" aria-hidden="true" />
                     <div>
-                      <h2 className="progress-title">
-                        {isPlanning ? 'Planning layout…' : 'Rendering infographic…'}
-                      </h2>
-                      <p className="progress-subtitle">
-                        {isPlanning
-                          ? 'Structuring sections, takeaways, and color palette.'
-                          : 'Drawing typography, charts, and visual hierarchy.'}
-                      </p>
+                      <h2 className="progress-title">{progressTitle}</h2>
+                      <p className="progress-subtitle">{progressSubtitle}</p>
                     </div>
                   </div>
 
@@ -308,13 +390,27 @@ export const App: React.FC = () => {
                     </span>
                     <span>Stage 1: Plan layout &amp; prompt</span>
                   </li>
-                  <li className={`stage-item ${isRendering ? 'active' : ''}`}>
-                    <span className="stage-marker" aria-hidden="true">2</span>
+                  <li
+                    className={`stage-item ${
+                      isRendering ? 'active' : isReviewing ? 'complete' : ''
+                    }`}
+                  >
+                    <span className="stage-marker" aria-hidden="true">
+                      {isReviewing ? <Check size={12} /> : '2'}
+                    </span>
                     <span>Stage 2: Render infographic</span>
                   </li>
+                  {autoReview && (
+                    <li className={`stage-item ${isReviewing ? 'active' : ''}`}>
+                      <span className="stage-marker" aria-hidden="true">3</span>
+                      <span>
+                        Stage 3: Self-review &amp; refine (up to {MAX_SELF_REVIEW_ITERATIONS} fixes)
+                      </span>
+                    </li>
+                  )}
                 </ol>
 
-                {isRendering && currentAnalysis && (
+                {(isRendering || isReviewing) && currentAnalysis && (
                   <div className="live-plan-preview">
                     <div className="live-plan-eyebrow">Stage 1 plan ready</div>
                     {currentAnalysis.title && (
@@ -372,6 +468,8 @@ export const App: React.FC = () => {
                   mode={mode}
                   aspect={aspect}
                   model={currentRenderModel}
+                  quality={currentRenderQuality}
+                  selfReview={currentSelfReview}
                 />
 
                 <RefineSection onRefine={handleRefine} isRefining={isRefining} />
@@ -379,11 +477,15 @@ export const App: React.FC = () => {
                 {currentAnalysis && currentPrompt && (
                   <details className="plan-disclosure">
                     <summary className="plan-disclosure-summary">
-                      <span>Plan &amp; prompt</span>
+                      <span>{currentSelfReview?.enabled ? 'Plan, review & prompt' : 'Plan & prompt'}</span>
                       <ChevronDown size={16} className="options-chevron" aria-hidden="true" />
                     </summary>
                     <div className="plan-disclosure-body">
-                      <ResearchPlanView analysis={currentAnalysis} prompt={currentPrompt} />
+                      <ResearchPlanView
+                        analysis={currentAnalysis}
+                        prompt={currentPrompt}
+                        selfReview={currentSelfReview}
+                      />
                     </div>
                   </details>
                 )}
@@ -391,26 +493,13 @@ export const App: React.FC = () => {
             )}
 
             {!isGenerating && !currentImage && (
-              <section className="panel-card empty-state-card" aria-label="Studio output">
-                <h2 className="empty-state-title">Pick a starter or paste notes, then generate.</h2>
-                <p className="empty-state-lead">
-                  The two-stage agent turns raw text or a topic into a structured infographic you can refine without starting over.
-                </p>
-                <ol className="empty-state-beats">
-                  <li className="empty-state-beat">
-                    <span className="empty-state-num">1.</span>
-                    <span>Structured layout plan with title, section count, and hex color palette</span>
-                  </li>
-                  <li className="empty-state-beat">
-                    <span className="empty-state-num">2.</span>
-                    <span>High-density PNG rendered at your chosen aspect ratio</span>
-                  </li>
-                  <li className="empty-state-beat">
-                    <span className="empty-state-num">3.</span>
-                    <span>Iterative visual edits layered on top of the current result</span>
-                  </li>
-                </ol>
-              </section>
+              <CanvasBlueprint
+                mode={mode}
+                aspect={aspect}
+                quality={quality}
+                autoReview={autoReview}
+                topic={topic}
+              />
             )}
           </div>
 

@@ -16,6 +16,7 @@ describe('default Gemini routing', () => {
     expect(MODELS.worker).toBe('gemini-helium');
     expect(MODELS.utility).toBe(MODELS.worker);
     expect(MODELS.vision).toBe(MODELS.worker);
+    expect(MODELS.image).toBe('gemini-nano-banana-3');
     expect(MODELS.omni).toBe('gemini-omni-1.2-flash');
     expect(AGENT_PROFILES).toEqual({
       orchestrator: { model: 'gemini-helium', thinking: 'low' },
@@ -33,10 +34,11 @@ describe('default Gemini routing', () => {
     });
   });
 
-  it('uses low thinking for gemini-helium simpleUi tasks', () => {
+  it('uses low thinking for gemini-helium simpleUi tasks and omits chat thinking defaults on Nano Banana 3', () => {
     expect(getThinkingConfig(MODELS.utility, 'simpleUi')).toEqual({
       thinkingLevel: ThinkingLevel.LOW,
     });
+    expect(getThinkingConfig('gemini-nano-banana-3', 'other')).toBeUndefined();
   });
 
   it('honors minimal/low/medium/high overrides on gemini-helium and coerces minimal to low on gemini-4', () => {

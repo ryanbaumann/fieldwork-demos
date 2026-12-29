@@ -116,7 +116,7 @@ export function Postcard() {
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 17, fontWeight: 700 }}>
               Your day, as a postcard
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>AI-generated image · Nano Banana</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>AI-generated image · Nano Banana 3</div>
           </div>
           <button ref={closeBtnRef} type="button" onClick={close} aria-label="Close" className="glass" style={{ minWidth: 44, minHeight: 44, width: 44, height: 44, borderRadius: 10, display: 'grid', placeItems: 'center' }}>
             <X size={17} aria-hidden="true" />

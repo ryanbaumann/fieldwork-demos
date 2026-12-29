@@ -8,6 +8,7 @@ import {
   aiInteractionsTarget,
   aiTarget,
   capGenerateContentRequest,
+  capInteractionsRequest,
   classifyProxyOutcome,
   DEFAULT_MAX_PHOTO_BYTES,
   extractRawPathname,
@@ -423,6 +424,8 @@ createServer(async (req, res) => {
         return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted. Connect a personal key to continue.');
       }
       if (credential.source === 'hosted') {
+        try { buf = capInteractionsRequest(buf, model); }
+        catch { return sendProxy(res, 'ai', 400, 'Invalid interactions request body'); }
         daily.ai++;
         daily.video++;
         daily.inputBytes += buf.length;
@@ -437,13 +440,14 @@ createServer(async (req, res) => {
 
     const target = aiTarget(apiPath, url.search, allowedModels);
     if (!target) return sendProxy(res, 'ai', 403, 'AI model or method is not allowed');
+    const targetModel = /^\/v1(?:beta)?\/models\/([a-zA-Z0-9._-]+):/.exec(target.pathname)?.[1] || '';
     let buf;
     try { buf = await body(req); } catch (e) { return send(res, e.message === 'body_too_large' ? 413 : 400, 'Invalid request body'); }
     if (credential.source === 'hosted') {
       if (daily.inputBytes + buf.length > dailyAiInputBytes) {
         return sendProxy(res, 'ai', 429, 'The hosted Gemini daily budget is exhausted. Connect a personal key to continue.');
       }
-      try { buf = capGenerateContentRequest(buf, hostedAiMaxOutputTokens); }
+      try { buf = capGenerateContentRequest(buf, hostedAiMaxOutputTokens, { model: targetModel }); }
       catch { return sendProxy(res, 'ai', 400, 'Invalid Gemini request body'); }
       daily.ai++;
       daily.inputBytes += buf.length;

@@ -30,10 +30,6 @@ export const RefineSection: React.FC<RefineSectionProps> = ({ onRefine, isRefini
         <span>Refine</span>
       </h2>
 
-      <p className="section-desc">
-        Request targeted visual or layout adjustments while keeping the existing structure.
-      </p>
-
       <div className="starters-row refine-chips" role="group" aria-label="Quick refinement presets">
         {REFINE_PRESETS.map((preset) => (
           <button

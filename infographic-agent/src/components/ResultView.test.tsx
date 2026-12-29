@@ -30,11 +30,20 @@ describe('ResultView image gating', () => {
         topic="Grid Energy"
         mode="data-story"
         aspect="16:9"
-        model="gemini-3.1-flash-lite-image"
+        model="gemini-nano-banana-3"
+        quality="fast"
+        selfReview={{
+          enabled: true,
+          approved: true,
+          revisionsApplied: 1,
+          maxIterations: 2,
+          rounds: [],
+        }}
       />
     );
     expect(html).toContain('<img');
     expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+    expect(html).toContain('Auto-refined 1× · Passed');
   });
 
   it('omits the img element and disables actions for unsafe image URLs', () => {
@@ -44,7 +53,8 @@ describe('ResultView image gating', () => {
         topic="Grid Energy"
         mode="data-story"
         aspect="16:9"
-        model="gemini-3.1-flash-lite-image"
+        model="gemini-nano-banana-3"
+        quality="fast"
       />
     );
     expect(html).not.toContain('<img');
